@@ -2,6 +2,7 @@ config_version=5
 
 [application]
 config/name="Старт 99"
+config/icon="res://assets/cars/vaz_21099/wheel.png"
 run/main_scene="res://main.tscn"
 
 [display]
@@ -13,3 +14,4 @@ window/handheld/orientation=0
 
 [rendering]
 renderer/rendering_method="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
