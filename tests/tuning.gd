@@ -76,4 +76,6 @@ func run() -> void:
 		index += 1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("TUNING PASS")
+	game.free()
+	await create_timer(0.35).timeout
 	quit()

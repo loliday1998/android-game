@@ -56,4 +56,6 @@ func run() -> void:
 	verify("front_sport", "rear_stock", "none")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("KIT PASS")
+	game.free()
+	await create_timer(0.35).timeout
 	quit()

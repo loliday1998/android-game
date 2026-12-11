@@ -8,6 +8,9 @@ const RADIUS := 0.29
 const LIMIT := 6600.0
 const IDLE := 900.0
 
+var engine_id := preload("res://cars/engines.gd").STOCK
+var engine_load := 0.0
+var limiting := false
 var gear := 1
 var rpm := IDLE
 var speed := 0.0
@@ -30,6 +33,8 @@ func shaft_rpm(number: int) -> float:
 
 func rev(dt: float, gas: bool) -> void:
 	rpm = move_toward(rpm, LIMIT if gas else IDLE, dt * 3600.0)
+	limiting = gas and rpm >= LIMIT
+	engine_load = 0.55 if gas else 0.0
 
 
 func advance(dt: float, elapsed: float, distance: float, gas: bool) -> void:
@@ -44,6 +49,8 @@ func advance(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 	if not gas or shift_delay > 0 or coupled >= LIMIT:
 		force = 0
 	shift_delay = maxf(0, shift_delay - dt)
+	limiting = gas and coupled >= LIMIT
+	engine_load = torque / 138.0 if force > 0 else 0.0
 	var grip := MASS * 9.81 * 0.48
 	var drag := 135.0 + 0.41 * speed * speed
 	var acceleration := (minf(force, grip) - drag) / MASS

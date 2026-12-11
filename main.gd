@@ -17,8 +17,9 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := Rect2(1030, 548, 210, 150)
 const DOWN := Rect2(680, 561, 124, 124)
 const UP := Rect2(823, 561, 124, 124)
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS }
 
+var sound := preload("res://audio/sound.gd").new()
 var vehicle := Vaz.instantiate()
 var screen := Screen.GARAGE_VIEW
 var selected := 0
@@ -34,6 +35,8 @@ var save_failed := false
 
 func _ready() -> void:
 	records.load(save_path)
+	add_child(sound)
+	sound.apply_volume(records)
 	add_child(vehicle)
 	vehicle.configure(records)
 	show_screen(Screen.GARAGE_VIEW)
@@ -51,6 +54,7 @@ func button(title: String, area: Rect2, action: Callable, highlight := false, fo
 		node.add_theme_stylebox_override(state, panel(ICE if state == "pressed" else color))
 		var key: String = "font_color" if state == "normal" else "font_" + state + "_color"
 		node.add_theme_color_override(key, INK if highlight or state == "pressed" else Color.WHITE)
+	node.pressed.connect(sound.play.bind("click"))
 	node.pressed.connect(action)
 	add_child(node)
 
@@ -67,13 +71,17 @@ func choose(index: int) -> void:
 func start() -> void:
 	distance = LENGTHS[selected]
 	player = Racer.new()
+	player.engine_id = records.get_value("vaz_21099", "engine_id", player.engine_id)
 	bot = Racer.new()
 	elapsed = -3.0
 	save_failed = false
 	show_screen(Screen.RACE)
+	sound.begin(player, bot)
 
 
 func equip(slot: String, id: String) -> void:
+	if vehicle.equipped[slot].id != id:
+		sound.play("part")
 	records.set_value("vaz_21099", slot, id)
 	save_failed = records.save(save_path) != OK
 	vehicle.configure(records)
@@ -166,19 +174,57 @@ func player_nose() -> float:
 	return 640.0 - minf(player.meters * 4, 150)
 
 
+func volume_changed(value: float, bus: String) -> void:
+	records.set_value("audio", bus, int(value))
+	sound.apply_volume(records)
+	save_failed = records.save(save_path) != OK
+	queue_redraw()
+
+
+func volume_menu() -> void:
+	for i in range(4):
+		var bus: String = sound.BUSES[i]
+		var slider := HSlider.new()
+		slider.position = Vector2(570, 159 + i * 95)
+		slider.size = Vector2(195, 40)
+		slider.scale = Vector2(2, 2)
+		slider.value = records.get_value("audio", bus, sound.DEFAULTS[i])
+		slider.value_changed.connect(volume_changed.bind(bus))
+		add_child(slider)
+
+
+func volume_labels() -> void:
+	draw_texture(GARAGE, Vector2.ZERO)
+	draw_style_box(panel(INK), Rect2(140, 42, 1000, 635))
+	caption("Настройки звука", 640, 121, 42)
+	var labels := ["Общая громкость", "Двигатели", "Эффекты", "Интерфейс"]
+	for i in range(4):
+		var value: int = records.get_value("audio", sound.BUSES[i], sound.DEFAULTS[i])
+		caption(labels[i], 355, 210 + i * 95, 29)
+		caption("%d%%" % value, 1040, 210 + i * 95, 28, ICE)
+	if save_failed:
+		caption("Не удалось сохранить громкость", 640, 657, 20, Color.CORAL)
+
+
 func show_screen(next: Screen) -> void:
+	if screen == Screen.RACE or screen == Screen.RESULT:
+		sound.stop(next == Screen.RESULT)
 	screen = next
 	pedals.clear()
 	update_vehicle()
 	for child in get_children():
-		if child == vehicle:
+		if child == vehicle or child == sound:
 			continue
 		child.hide()
 		child.queue_free()
 	var garage := show_screen.bind(Screen.GARAGE_VIEW)
 	var select := show_screen.bind(Screen.SELECT)
 	match screen:
+		Screen.SETTINGS:
+			volume_menu()
+			button("Назад", Rect2(490, 547, 300, 78), garage)
 		Screen.GARAGE_VIEW:
+			button("Настройки", Rect2(35, 40, 230, 72), show_screen.bind(Screen.SETTINGS))
 			button("Тюнинг", Rect2(300, 573, 320, 90), show_screen.bind(Screen.TUNING))
 			button("На трассу  ›", Rect2(660, 573, 320, 90), select, true)
 		Screen.TUNING:
@@ -233,10 +279,13 @@ func pointer(id: int, point: Vector2, pressed: bool) -> void:
 	if GAS.has_point(point):
 		pedals[id] = true
 	elif elapsed >= 0:
+		var previous := player.gear
 		if UP.has_point(point):
 			player.shift(1)
 		elif DOWN.has_point(point):
 			player.shift(-1)
+		if player.gear != previous:
+			sound.play("shift")
 
 
 func best() -> float:
@@ -254,6 +303,7 @@ func _physics_process(dt: float) -> void:
 		elapsed = minf(0, elapsed + dt)
 		if elapsed > -0.000001:
 			elapsed = 0
+		sound.update(dt, elapsed)
 		return
 	if bot.shaft_rpm(bot.gear) >= 5550:
 		bot.shift(1)
@@ -261,6 +311,9 @@ func _physics_process(dt: float) -> void:
 	player.advance(dt, elapsed, distance, gas)
 	bot.advance(dt, elapsed, distance, elapsed >= 0.22)
 	elapsed += dt
+	sound.update(dt, elapsed)
+	if unfinished and player.finish >= 0:
+		sound.play("finish")
 	update_vehicle()
 	if unfinished and player.finish >= 0 and player.finish < best():
 		records.set_value("times", str(selected), player.finish)
@@ -294,6 +347,9 @@ func car(texture: Texture2D, origin: Vector2, factor: float, meters := 0.0) -> v
 
 
 func _draw() -> void:
+	if screen == Screen.SETTINGS:
+		volume_labels()
+		return
 	if screen in [Screen.GARAGE_VIEW, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.SELECT]:
 		draw_texture(GARAGE, Vector2.ZERO)
 		if screen == Screen.SELECT:

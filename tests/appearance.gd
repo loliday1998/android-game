@@ -48,4 +48,6 @@ func run() -> void:
 		assert(game.vehicle.heights == {"front": 0, "rear": 0})
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("APPEARANCE PASS")
+	game.free()
+	await create_timer(0.35).timeout
 	quit()
