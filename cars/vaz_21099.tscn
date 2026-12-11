@@ -1,0 +1,27 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://cars/vaz_21099.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/cars/vaz_21099/body.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/cars/vaz_21099/wheel.png" id="3"]
+
+[node name="VAZ21099" type="Node2D"]
+script = ExtResource("1")
+texture_filter = 4
+
+[node name="Body" type="Sprite2D" parent="."]
+texture = ExtResource("2")
+centered = false
+
+[node name="RearBumper" type="Sprite2D" parent="."]
+centered = false
+
+[node name="FrontBumper" type="Sprite2D" parent="."]
+centered = false
+
+[node name="RearWheel" type="Sprite2D" parent="."]
+position = Vector2(465, 586)
+texture = ExtResource("3")
+
+[node name="FrontWheel" type="Sprite2D" parent="."]
+position = Vector2(1659, 586)
+texture = ExtResource("3")

@@ -12,7 +12,7 @@ func _initialize() -> void:
 
 func press(title: String) -> void:
 	for node in game.get_children():
-		if node.visible and node.text == title:
+		if node is Button and node.visible and node.text == title:
 			node.pressed.emit()
 			return
 	assert(false, title)

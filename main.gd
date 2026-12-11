@@ -3,7 +3,8 @@ extends Node2D
 const GARAGE = preload("res://assets/garage.png")
 const TRACK = preload("res://assets/track.png")
 const LIGHTS = preload("res://assets/lights.png")
-const BODY = preload("res://assets/body.png")
+const Vaz = preload("res://cars/vaz_21099.tscn")
+const Catalog = preload("res://cars/bumpers.gd")
 const RIVAL = preload("res://assets/rival.png")
 const WHEEL = preload("res://assets/wheel.png")
 const ICE = Color("#84efff")
@@ -16,8 +17,10 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := Rect2(1030, 548, 210, 150)
 const DOWN := Rect2(680, 561, 124, 124)
 const UP := Rect2(823, 561, 124, 124)
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING }
 
+var vehicle := Vaz.instantiate()
+var page := {"front": 0, "rear": 0}
 var screen := Screen.GARAGE_VIEW
 var selected := 0
 var distance := 402.336
@@ -32,6 +35,8 @@ var save_failed := false
 
 func _ready() -> void:
 	records.load(save_path)
+	add_child(vehicle)
+	vehicle.configure(records)
 	show_screen(Screen.GARAGE_VIEW)
 
 
@@ -69,17 +74,64 @@ func start() -> void:
 	show_screen(Screen.RACE)
 
 
+func equip(slot: String, id: String) -> void:
+	records.set_value("vaz_21099", slot, id)
+	save_failed = records.save(save_path) != OK
+	vehicle.configure(records)
+	show_screen(Screen.TUNING)
+
+
+func cycle(slot: String, count: int) -> void:
+	page[slot] = (page[slot] + 2) % count
+	show_screen(Screen.TUNING)
+
+
+func tuning_row(slot: String, x: int) -> void:
+	var choices := Catalog.options(slot)
+	var first: int = page[slot]
+	for i in range(2):
+		var part: Dictionary = choices[(first + i) % choices.size()]
+		button(part.name, Rect2(x + 220 * i, 598, 210, 78), equip.bind(slot, part.id),
+			vehicle.equipped[slot].id == part.id)
+	if choices.size() > 2:
+		button("›", Rect2(x + 440, 598, 66, 78), cycle.bind(slot, choices.size()))
+
+
+func update_vehicle() -> void:
+	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.TUNING, Screen.RACE]
+	if screen == Screen.RACE:
+		vehicle.scale = Vector2.ONE * 0.20
+		vehicle.position = Vector2(player_nose() - 407, 359)
+		vehicle.roll(player.meters)
+	else:
+		vehicle.position = Vector2(179, 176)
+		vehicle.scale = Vector2.ONE * 0.45
+		vehicle.roll(0)
+
+
+func player_nose() -> float:
+	return 640.0 - minf(player.meters * 4, 150)
+
+
 func show_screen(next: Screen) -> void:
 	screen = next
 	pedals.clear()
+	update_vehicle()
 	for child in get_children():
+		if child == vehicle:
+			continue
 		child.hide()
 		child.queue_free()
 	var garage := show_screen.bind(Screen.GARAGE_VIEW)
 	var select := show_screen.bind(Screen.SELECT)
 	match screen:
 		Screen.GARAGE_VIEW:
-			button("На трассу  ›", Rect2(480, 573, 320, 90), select, true)
+			button("Тюнинг", Rect2(300, 573, 320, 90), show_screen.bind(Screen.TUNING))
+			button("На трассу  ›", Rect2(660, 573, 320, 90), select, true)
+		Screen.TUNING:
+			button("Назад", Rect2(30, 25, 185, 74), garage)
+			tuning_row("front", 690)
+			tuning_row("rear", 80)
 		Screen.SELECT:
 			for i in range(3):
 				button(label_for(i), Rect2(365, 188 + i * 95, 550, 76), choose.bind(i), selected == i)
@@ -146,6 +198,7 @@ func _physics_process(dt: float) -> void:
 	player.advance(dt, elapsed, distance, gas)
 	bot.advance(dt, elapsed, distance, elapsed >= 0.22)
 	elapsed += dt
+	update_vehicle()
 	if unfinished and player.finish >= 0 and player.finish < best():
 		records.set_value("times", str(selected), player.finish)
 		save_failed = records.save(save_path) != OK
@@ -178,14 +231,20 @@ func car(texture: Texture2D, origin: Vector2, factor: float, meters := 0.0) -> v
 
 
 func _draw() -> void:
-	if screen == Screen.GARAGE_VIEW or screen == Screen.SELECT:
+	if screen in [Screen.GARAGE_VIEW, Screen.TUNING, Screen.SELECT]:
 		draw_texture(GARAGE, Vector2.ZERO)
 		if screen == Screen.SELECT:
 			draw_style_box(panel(INK), Rect2(300, 70, 680, 572))
 			caption("Выберите дистанцию", 640, 146, 40)
+		elif screen == Screen.TUNING:
+			caption("Тюнинг", 640, 145, 52)
+			draw_rect(Rect2(0, 526, 1280, 194), INK)
+			caption("Задний бампер", 295, 574, 30)
+			caption("Передний бампер", 905, 574, 30)
+			if save_failed:
+				caption("Не удалось сохранить выбор", 640, 709, 22, Color.CORAL)
 		else:
 			caption("ВАЗ-21099", 640, 156, 56)
-			car(BODY, Vector2(190, 205), 1.0)
 		return
 	draw_texture(TRACK, Vector2.ZERO)
 	if screen == Screen.RESULT:
@@ -197,7 +256,7 @@ func _draw() -> void:
 
 func road() -> void:
 	# Follow the player, repeating the strip of asphalt before the painted grid.
-	var nose := 640.0 - minf(player.meters * 4, 150)
+	var nose := player_nose()
 	var start_x := nose - player.meters * 12
 	var end_x := start_x + distance * 12
 	var offset := fposmod(start_x - 640, 600)
@@ -215,7 +274,6 @@ func road() -> void:
 		if elapsed >= -1:
 			draw_circle(pole + Vector2(50, 109 if elapsed < 0 else 176), 25, GOLD if elapsed < 0 else Color.GREEN)
 	car(RIVAL, Vector2(start_x + bot.meters * 12 - 412, 222), 0.46, bot.meters)
-	car(BODY, Vector2(nose - 412, 370), 0.46, player.meters)
 	draw_style_box(panel(INK), Rect2(238, 20, 485, 66))
 	var progress := "%.3f / %.3f м" % [player.meters, distance]
 	caption(progress.replace(".", ","), 480, 64, 29)
