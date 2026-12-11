@@ -7,9 +7,9 @@ const PARTS := [
 	{"id": "front_stock", "name": "Штатный", "slot": "front", "png": DIR + "front.png", "offset": Vector2(1740, 448)},
 	{"id": "rear_stock", "name": "Штатный", "slot": "rear", "png": DIR + "rear.png", "offset": Vector2(10, 448)},
 	{"id": "front_sport", "name": "Спортивный", "slot": "front",
-		"png": DIR + "sport_front.png", "mask": DIR + "sport_front_mask.png", "offset": Vector2(1745, 457)},
+		"png": DIR + "sport_front.png", "mask": DIR + "sport_front_mask.png", "offset": Vector2(-121, -35)},
 	{"id": "rear_sport", "name": "Спортивный", "slot": "rear",
-		"png": DIR + "sport_rear.png", "mask": DIR + "sport_rear_mask.png", "offset": Vector2(15, 459)},
+		"png": DIR + "sport_rear.png", "mask": DIR + "sport_rear_mask.png", "offset": Vector2(-17, -34)},
 	{"id": "skirt_sport", "name": "Спортивная", "slot": "skirt",
 		"png": DIR + "sport_skirt.png", "mask": DIR + "sport_skirt_mask.png", "offset": Vector2(613, 585)},
 ]
