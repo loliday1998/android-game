@@ -17,7 +17,7 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := Rect2(1030, 548, 210, 150)
 const DOWN := Rect2(680, 561, 124, 124)
 const UP := Rect2(823, 561, 124, 124)
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION }
 
 var vehicle := Vaz.instantiate()
 var page := {"front": 0, "rear": 0}
@@ -97,8 +97,68 @@ func tuning_row(slot: String, x: int) -> void:
 		button("›", Rect2(x + 440, 598, 66, 78), cycle.bind(slot, choices.size()))
 
 
+const COLORS := ["Родной голубой", "Красный", "Белый"]
+
+
+func set_paint(index: int) -> void:
+	records.set_value("vaz_21099", "paint", index)
+	save_failed = records.save(save_path) != OK
+	vehicle.configure(records)
+	show_screen(Screen.PAINT)
+
+
+func set_height(value: float, slot: String) -> void:
+	vehicle.heights[slot] = int(value)
+	vehicle.stance()
+	records.set_value("vaz_21099", slot + "_mm", int(value))
+	save_failed = records.save(save_path) != OK
+	queue_redraw()
+
+
+func reset_height() -> void:
+	for slot in ["front", "rear"]:
+		set_height(0, slot)
+	show_screen(Screen.SUSPENSION)
+
+
+func height_slider(slot: String, x: int) -> void:
+	var slider := HSlider.new()
+	slider.name = slot + "_slider"
+	slider.min_value = -50
+	slider.max_value = 25
+	slider.step = 5
+	slider.value = vehicle.heights[slot]
+	slider.position = Vector2(x, 596)
+	slider.size = Vector2(225, 42)
+	slider.scale = Vector2(2, 2)
+	slider.add_theme_stylebox_override("grabber_area", panel(GOLD))
+	slider.add_theme_stylebox_override("grabber_area_highlight", panel(ICE))
+	slider.value_changed.connect(set_height.bind(slot))
+	add_child(slider)
+
+
+func tuning_tabs(back: Callable) -> void:
+	button("Назад", Rect2(30, 78, 185, 74), back)
+	button("Бамперы", Rect2(280, 78, 300, 74), show_screen.bind(Screen.TUNING), screen == Screen.TUNING)
+	button("Покраска", Rect2(600, 78, 300, 74), show_screen.bind(Screen.PAINT), screen == Screen.PAINT)
+	button("Подвеска", Rect2(920, 78, 300, 74), show_screen.bind(Screen.SUSPENSION), screen == Screen.SUSPENSION)
+
+
+func tuning_labels() -> void:
+	draw_rect(Rect2(0, 526, 1280, 194), INK)
+	match screen:
+		Screen.TUNING:
+			caption("Задний бампер", 295, 574, 30)
+			caption("Передний бампер", 905, 574, 30)
+		Screen.SUSPENSION:
+			caption("Высота сзади   %+d мм" % vehicle.heights.rear, 263, 582, 29)
+			caption("Высота спереди   %+d мм" % vehicle.heights.front, 1017, 582, 29)
+	if save_failed:
+		caption("Не удалось сохранить выбор", 640, 709, 22, Color.CORAL)
+
+
 func update_vehicle() -> void:
-	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.TUNING, Screen.RACE]
+	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.RACE]
 	if screen == Screen.RACE:
 		vehicle.scale = Vector2.ONE * 0.20
 		vehicle.position = Vector2(player_nose() - 407, 359)
@@ -129,9 +189,18 @@ func show_screen(next: Screen) -> void:
 			button("Тюнинг", Rect2(300, 573, 320, 90), show_screen.bind(Screen.TUNING))
 			button("На трассу  ›", Rect2(660, 573, 320, 90), select, true)
 		Screen.TUNING:
-			button("Назад", Rect2(30, 25, 185, 74), garage)
+			tuning_tabs(garage)
 			tuning_row("front", 690)
 			tuning_row("rear", 80)
+		Screen.PAINT:
+			tuning_tabs(garage)
+			for i in range(COLORS.size()):
+				button(COLORS[i], Rect2(80 + 380 * i, 575, 360, 88), set_paint.bind(i), vehicle.paint == i)
+		Screen.SUSPENSION:
+			tuning_tabs(garage)
+			height_slider("rear", 38)
+			height_slider("front", 792)
+			button("Сбросить", Rect2(530, 578, 220, 84), reset_height)
 		Screen.SELECT:
 			for i in range(3):
 				button(label_for(i), Rect2(365, 188 + i * 95, 550, 76), choose.bind(i), selected == i)
@@ -231,18 +300,13 @@ func car(texture: Texture2D, origin: Vector2, factor: float, meters := 0.0) -> v
 
 
 func _draw() -> void:
-	if screen in [Screen.GARAGE_VIEW, Screen.TUNING, Screen.SELECT]:
+	if screen in [Screen.GARAGE_VIEW, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.SELECT]:
 		draw_texture(GARAGE, Vector2.ZERO)
 		if screen == Screen.SELECT:
 			draw_style_box(panel(INK), Rect2(300, 70, 680, 572))
 			caption("Выберите дистанцию", 640, 146, 40)
-		elif screen == Screen.TUNING:
-			caption("Тюнинг", 640, 145, 52)
-			draw_rect(Rect2(0, 526, 1280, 194), INK)
-			caption("Задний бампер", 295, 574, 30)
-			caption("Передний бампер", 905, 574, 30)
-			if save_failed:
-				caption("Не удалось сохранить выбор", 640, 709, 22, Color.CORAL)
+		elif screen != Screen.GARAGE_VIEW:
+			tuning_labels()
 		else:
 			caption("ВАЗ-21099", 640, 156, 56)
 		return

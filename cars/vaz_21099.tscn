@@ -13,9 +13,11 @@ texture = ExtResource("2")
 centered = false
 
 [node name="RearBumper" type="Sprite2D" parent="."]
+z_index = 1
 centered = false
 
 [node name="FrontBumper" type="Sprite2D" parent="."]
+z_index = 1
 centered = false
 
 [node name="RearWheel" type="Sprite2D" parent="."]
@@ -25,3 +27,7 @@ texture = ExtResource("3")
 [node name="FrontWheel" type="Sprite2D" parent="."]
 position = Vector2(1659, 586)
 texture = ExtResource("3")
+
+[node name="Fenders" type="Sprite2D" parent="."]
+texture = ExtResource("2")
+centered = false
