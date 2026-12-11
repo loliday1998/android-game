@@ -31,3 +31,7 @@ texture = ExtResource("3")
 [node name="Fenders" type="Sprite2D" parent="."]
 texture = ExtResource("2")
 centered = false
+
+[node name="SideSkirt" type="Sprite2D" parent="."]
+z_index = 1
+centered = false

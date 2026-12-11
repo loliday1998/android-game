@@ -2,16 +2,27 @@ extends RefCounted
 
 const DIR := "res://assets/cars/vaz_21099/"
 # Offsets are measured from the top left of the body, in body pixels.
-# Add a PNG and one entry with a unique id. The garage cycles through the slot.
+# Add a PNG and one entry with a unique id. The mask is optional for unpainted parts.
 const PARTS := [
 	{"id": "front_stock", "name": "Штатный", "slot": "front", "png": DIR + "front.png", "offset": Vector2(1740, 448)},
 	{"id": "rear_stock", "name": "Штатный", "slot": "rear", "png": DIR + "rear.png", "offset": Vector2(10, 448)},
+	{"id": "front_sport", "name": "Спортивный", "slot": "front",
+		"png": DIR + "sport_front.png", "mask": DIR + "sport_front_mask.png", "offset": Vector2(1745, 457)},
+	{"id": "rear_sport", "name": "Спортивный", "slot": "rear",
+		"png": DIR + "sport_rear.png", "mask": DIR + "sport_rear_mask.png", "offset": Vector2(15, 459)},
+	{"id": "skirt_sport", "name": "Спортивная", "slot": "skirt",
+		"png": DIR + "sport_skirt.png", "mask": DIR + "sport_skirt_mask.png", "offset": Vector2(613, 585)},
 ]
 
 
 static func options(slot: String) -> Array:
-	var choices := PARTS.filter(func(part): return part.slot == slot)
-	choices.append({"id": "none", "name": "Снять", "slot": slot, "png": "", "offset": Vector2.ZERO})
+	var choices := PARTS.filter(func(part): return part.slot == slot and ResourceLoader.exists(part.png))
+	var empty := {"id": "none", "name": "Снять", "slot": slot, "png": "", "offset": Vector2.ZERO}
+	if slot == "skirt":
+		empty.name = "Без накладки"
+		choices.push_front(empty)
+	else:
+		choices.append(empty)
 	return choices
 
 
