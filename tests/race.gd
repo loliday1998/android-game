@@ -28,13 +28,14 @@ func touch(id: int, area: Rect2, down: bool) -> void:
 
 func drive(threshold: float) -> float:
 	assert(game.elapsed == -3 and game.player.gear == 1 and game.pedals.is_empty())
-	touch(0, game.GAS, true)
 	for step in range(180):
+		if step == 158:
+			touch(0, game.GAS, true)
 		game._physics_process(DT)
 	assert(game.elapsed == 0 and game.player.meters == 0 and game.bot.meters == 0)
-	assert(game.player.rpm > 6000)
+	assert(is_equal_approx(game.player.rpm, 2220.0))
 	for step in range(9000):
-		if game.player.shaft_rpm(game.player.gear) >= threshold and game.player.gear < 5:
+		if game.player.road_rpm(game.player.gear) >= threshold and game.player.gear < 5:
 			touch(1, game.UP, true)
 			touch(1, game.UP, false)
 			assert(game.pedals.has(0))
@@ -73,7 +74,7 @@ func run() -> void:
 		assert(game.View.progress(game.distance, game.distance) == finish_text)
 		await process_frame
 		await process_frame
-		var good := drive(6200)
+		var good := drive(game.player.engine.shift_hint)
 		times.append(good)
 		await process_frame
 		await process_frame
@@ -92,7 +93,7 @@ func run() -> void:
 	touch(0, game.GAS, true)
 	for step in range(900):
 		game._physics_process(DT)
-	assert(game.player.rpm >= 6500 and game.player.speed < 15)
+	assert(game.player.rpm >= game.player.engine.limit - 150 and game.player.speed < 15)
 	touch(1, game.UP, true)
 	assert(game.player.gear == 2 and game.pedals.has(0))
 	touch(1, game.UP, false)

@@ -1,66 +1,138 @@
 extends RefCounted
 
-# SI units, except engine speed (rpm) and gear numbers (1-based).
-const RATIOS := [3.64, 1.95, 1.36, 0.94, 0.78]
-const FINAL_DRIVE := 3.9
-const MASS := 1030.0
-const RADIUS := 0.29
-const LIMIT := 6600.0
-const IDLE := 900.0
+const Car = preload("res://cars/stock_21099.gd")
+const Engines = preload("res://cars/engines.gd")
+const MASS := Car.CURB_KG + Car.DRIVER_KG
+const RADIUS := Car.ROLLING_RADIUS
+const GRAVITY := 9.81
+const AXLE_MASS := Car.AXLE_INERTIA / (RADIUS * RADIUS)
+const ROAD_MASS := MASS + AXLE_MASS # Rear wheels always roll with the road.
+const RPM_PER_RAD := 60.0 / TAU
 
-var engine_id := preload("res://cars/engines.gd").STOCK
+var engine := Engines.specs(Engines.STOCK)
+var engine_id := Engines.STOCK:
+	set(value):
+		engine_id = value
+		engine = Engines.specs(value)
 var engine_load := 0.0
 var limiting := false
 var gear := 1
-var rpm := IDLE
+var rpm: float = engine.idle
 var speed := 0.0
 var meters := 0.0
 var finish := -1.0
 var shift_delay := 0.0
+# Front tyre surface speed above road speed (m/s) and accumulated extra travel.
+var slip_speed := 0.0
+var spin_meters := 0.0
 
 
 func shift(direction: int) -> void:
 	var next := gear + direction
-	if finish < 0 and shift_delay <= 0 and next >= 1 and next <= RATIOS.size():
-		if shaft_rpm(next) <= LIMIT:
+	if finish < 0 and shift_delay <= 0 and next >= 1 and next <= Car.RATIOS.size():
+		if shaft_rpm(next) <= engine.limit:
 			gear = next
-			shift_delay = 0.18
+			shift_delay = Car.SHIFT_SECONDS
+			limiting = false
+
+
+func should_shift() -> bool:
+	return gear < Car.RATIOS.size() and road_rpm(gear) >= engine.shift_hint
+
+
+func road_rpm(number: int) -> float:
+	# Use road speed for shift prompts so spinning tyres cannot trigger an upshift.
+	return speed * Car.RATIOS[number - 1] * Car.FINAL_DRIVE * RPM_PER_RAD / RADIUS
 
 
 func shaft_rpm(number: int) -> float:
-	return speed * RATIOS[number - 1] * FINAL_DRIVE * 60.0 / (TAU * RADIUS)
+	return (speed + slip_speed) * Car.RATIOS[number - 1] * Car.FINAL_DRIVE * RPM_PER_RAD / RADIUS
 
 
 func rev(dt: float, gas: bool) -> void:
-	rpm = move_toward(rpm, LIMIT if gas else IDLE, dt * 3600.0)
-	limiting = gas and rpm >= LIMIT
+	rpm = move_toward(rpm, engine.limit if gas else engine.idle, dt * engine.rev_rate)
+	limiting = gas and rpm >= engine.limit
 	engine_load = 0.55 if gas else 0.0
 
 
+func _front_limit(resistance: float) -> float:
+	# Solve F = mu * (static front load - M * acceleration * h / wheelbase)
+	# with acceleration = (F - resistance) / ROAD_MASS.
+	var mu := lerpf(Car.GRIP, Car.SLIDING_GRIP, smoothstep(0, 2.0, slip_speed))
+	var transfer := MASS / ROAD_MASS * Car.CG_HEIGHT / Car.WHEELBASE
+	return mu * (MASS * GRAVITY * Car.FRONT_WEIGHT + transfer * resistance) / (1.0 + mu * transfer)
+
+
 func advance(dt: float, elapsed: float, distance: float, gas: bool) -> void:
-	if finish >= 0:
-		return
-	var coupled := shaft_rpm(gear)
-	# Clutch slip lets a standing start use the revs built during countdown.
-	var target := maxf(coupled, 2400.0 if gas else IDLE)
-	rpm = minf(LIMIT, move_toward(rpm, target, dt * 6200.0))
-	var torque := 138.0 * clampf(1.0 - pow((rpm - 4400.0) / 4800.0, 2), 0.32, 1.0)
-	var force: float = torque * RATIOS[gear - 1] * FINAL_DRIVE * 0.89 / RADIUS
-	if not gas or shift_delay > 0 or coupled >= LIMIT:
-		force = 0
-	shift_delay = maxf(0, shift_delay - dt)
-	limiting = gas and coupled >= LIMIT
-	engine_load = torque / 138.0 if force > 0 else 0.0
-	var grip := MASS * 9.81 * 0.48
-	var drag := 135.0 + 0.41 * speed * speed
-	var acceleration := (minf(force, grip) - drag) / MASS
+	# Resolve rapid changes of wheel speed at clutch engagement.
+	var steps := maxi(1, ceili(dt * 240.0))
+	var step := dt / steps
+	for i in range(steps):
+		if finish >= 0:
+			return
+		_step(step, elapsed + i * step, distance, gas)
+
+
+func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
+	var ratio: float = Car.RATIOS[gear - 1] * Car.FINAL_DRIVE / RADIUS
+	var axle := _driveline(dt, gas, ratio)
+	var drive := axle.x
+	var wheel_mass := axle.y
+	var resistance := MASS * GRAVITY * Car.ROLLING_COEFF
+	resistance += 0.5 * Car.AIR_DENSITY * Car.DRAG_COEFF * Car.AREA * speed * speed
+	# Contact force needed to match wheel and road speeds at the end of this step.
+	# Excess drive torque accelerates the front wheels independently of the car.
+	var free_accel := slip_speed / dt + resistance / ROAD_MASS
+	var required := (drive + wheel_mass * free_accel) / (1.0 + wheel_mass / ROAD_MASS)
+	var contact := minf(required, _front_limit(resistance))
+	var acceleration := (contact - resistance) / ROAD_MASS
 	var next_speed := maxf(0, speed + acceleration * dt)
+	var next_slip := 0.0
+	if contact < required:
+		next_slip = maxf(0, slip_speed + ((drive - contact) / wheel_mass - acceleration) * dt)
 	var travel := (speed + next_speed) * 0.5 * dt
+	var fraction := 1.0
 	if meters + travel >= distance:
-		var fraction := (distance - meters) / travel
+		fraction = (distance - meters) / travel
 		finish = elapsed + dt * fraction
-		speed = lerpf(speed, next_speed, fraction)
 		meters = distance
 	else:
 		meters += travel
-		speed = next_speed
+	speed = lerpf(speed, next_speed, fraction)
+	var old_slip := slip_speed
+	slip_speed = lerpf(old_slip, next_slip, fraction)
+	spin_meters += (old_slip + slip_speed) * 0.5 * dt * fraction
+	rpm = minf(rpm, engine.limit)
+
+
+# Returns tangential driving force (N) and effective front rotating mass (kg).
+func _driveline(dt: float, gas: bool, ratio: float) -> Vector2:
+	var coupled := shaft_rpm(gear)
+	var wheel_mass := AXLE_MASS
+	var torque := 0.0
+	engine_load = 0.0
+	if shift_delay > 0:
+		# Open clutch, synchronize to the new gear over the interruption.
+		rpm = lerpf(rpm, maxf(engine.idle, coupled), minf(dt / shift_delay, 1.0))
+		shift_delay = 0.0 if shift_delay <= dt + 1e-8 else shift_delay - dt
+		limiting = false
+	else:
+		var bite: float = Car.CLUTCH_RPM if gas else engine.idle
+		var slipping := coupled < bite or rpm > coupled + 100.0
+		var previous := rpm
+		var rate: float = engine.rev_rate
+		if gas and rpm > bite:
+			# Allow gradual take-up close to the bite point, faster from high revs.
+			rate = minf(rate, (rpm - bite) * 4.0)
+		rpm = move_toward(rpm, maxf(coupled, bite), dt * rate) if slipping else coupled
+		limiting = gas and coupled >= engine.limit - (engine.cut_hysteresis if limiting else 0.0)
+		if gas and not limiting:
+			torque = Engines.torque(engine, rpm)
+			engine_load = torque / engine.peak_nm
+		if slipping and gas:
+			# A revved flywheel releases angular momentum as the clutch takes up.
+			var inertia_torque: float = engine.inertia * (previous - rpm) / (dt * RPM_PER_RAD)
+			torque = clampf(torque + inertia_torque, 0, Car.CLUTCH_NM)
+		elif not slipping:
+			wheel_mass += engine.inertia * ratio * ratio
+	return Vector2(torque * ratio * Car.EFFICIENCY, wheel_mass)

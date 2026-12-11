@@ -4,7 +4,7 @@ const Catalog = preload("res://cars/bumpers.gd")
 const Racer = preload("res://racer.gd")
 const MASK = preload("res://assets/cars/vaz_21099/paint_mask.png")
 const PAINT = preload("res://cars/paint.gdshader")
-const MM_TO_PX := 1194.0 / 2460.0
+const MM_TO_PX := 1194.0 / (Racer.Car.WHEELBASE * 1000.0)
 @onready var mounts := {"front": $FrontBumper, "rear": $RearBumper, "skirt": $SideSkirt}
 var equipped := {}
 var heights := {"front": 0, "rear": 0}
@@ -44,9 +44,9 @@ func configure(config: ConfigFile) -> void:
 	stance()
 
 
-func roll(meters: float) -> void:
-	$FrontWheel.rotation = fmod(meters / Racer.RADIUS, TAU)
-	$RearWheel.rotation = $FrontWheel.rotation
+func roll(meters: float, spin_meters := 0.0) -> void:
+	$FrontWheel.rotation = fmod((meters + spin_meters) / Racer.RADIUS, TAU)
+	$RearWheel.rotation = fmod(meters / Racer.RADIUS, TAU)
 
 
 func _draw() -> void:

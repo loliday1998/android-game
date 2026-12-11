@@ -173,8 +173,8 @@ func update_vehicle() -> void:
 		var front := 2036 if vehicle.equipped.front.id != "none" else 1970
 		vehicle.position = Vector2(nose - front * vehicle.scale.x, 235)
 		rival.position = Vector2(nose + gap * View.UNIT - 2036 * rival.scale.x, 108)
-		rival.roll(bot.meters)
-		vehicle.roll(player.meters)
+		rival.roll(bot.meters, bot.spin_meters)
+		vehicle.roll(player.meters, player.spin_meters)
 	else:
 		vehicle.position = Vector2(179, 176)
 		vehicle.scale = Vector2.ONE * 0.45
@@ -313,7 +313,7 @@ func _physics_process(dt: float) -> void:
 			elapsed = 0
 		sound.update(dt, elapsed)
 		return
-	if bot.shaft_rpm(bot.gear) >= 5550:
+	if bot.road_rpm(bot.gear) >= 5550:
 		bot.shift(1)
 	var unfinished := player.finish < 0
 	player.advance(dt, elapsed, distance, gas)

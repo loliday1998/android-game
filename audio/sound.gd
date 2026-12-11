@@ -61,6 +61,7 @@ func begin(player: Racer, bot: Racer) -> void:
 			voices.append(voice)
 		motors.append({"car": car, "layers": layers, "voices": voices, "rpm": car.rpm,
 			"gain": 0.0, "level": 0.31 if car == player else 0.115})
+	tires.pitch_scale = 1.0
 	tires.volume_linear = 0
 	tires.play()
 	stage = 3
@@ -86,9 +87,9 @@ func update(dt: float, elapsed: float) -> void:
 		play("green" if stage == 0 else "count")
 	for motor in motors:
 		var car: Racer = motor.car
-		var rpm := clampf(car.rpm, Racer.IDLE, Racer.LIMIT)
+		var rpm := clampf(car.rpm, car.engine.idle, car.engine.limit)
 		motor.rpm = lerpf(motor.rpm, rpm, 1.0 - exp(-dt * 32))
-		var power := 0.25 + 0.12 * rpm / Racer.LIMIT + 0.63 * car.engine_load
+		var power: float = 0.25 + 0.12 * rpm / car.engine.limit + 0.63 * car.engine_load
 		if car.limiting:
 			power = 0.54 + 0.32 * sin(elapsed * TAU * 11)
 		if car.finish >= 0:
@@ -104,4 +105,8 @@ func update(dt: float, elapsed: float) -> void:
 			voice.volume_linear = weights[i] * motor.gain
 	var driver: Racer = motors[0].car
 	var road := 0.0 if driver.finish >= 0 else minf(driver.speed / 55.0, 1.0)
-	tires.volume_linear = lerpf(tires.volume_linear, road * 0.13, 1.0 - exp(-dt * 12))
+	# Reuse the rolling-noise loop for scrub. Slip is measured in m/s.
+	var scrub := 0.0 if driver.finish >= 0 else smoothstep(0.0, 6.0, driver.slip_speed)
+	var blend := 1.0 - exp(-dt * 12)
+	tires.pitch_scale = lerpf(tires.pitch_scale, 1.0 + 0.7 * scrub, blend)
+	tires.volume_linear = lerpf(tires.volume_linear, maxf(road, scrub) * 0.13, blend)

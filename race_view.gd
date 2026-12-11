@@ -102,7 +102,7 @@ static func dashboard(g) -> void:
 	g.draw_texture(PANEL, Vector2(0,417))
 	needle(g, Vector2(451,568), g.player.rpm/8000.0)
 	needle(g, Vector2(829,568), g.player.speed*3.6/200.0)
-	var lit: bool = g.elapsed >= 0 and g.player.finish < 0 and g.player.gear < 5 and g.player.shaft_rpm(g.player.gear) >= 5900
+	var lit: bool = g.elapsed >= 0 and g.player.finish < 0 and g.player.should_shift()
 	var lamp := Vector2(640,482)
 	g.draw_circle(lamp, 15, AMBER if lit else Color("#532d12"), true, -1, true)
 	if lit:

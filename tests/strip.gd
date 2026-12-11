@@ -21,12 +21,16 @@ func run() -> void:
 	touch(0, game.GAS, true)
 	var captured := false
 	for i in range(1600):
-		if game.elapsed >= 0 and game.player.shaft_rpm(game.player.gear) >= 4600 and game.player.gear < 3:
+		if game.elapsed >= 0 and game.player.road_rpm(game.player.gear) >= 4600 and game.player.gear < 3:
 			var gear: int = game.player.gear
 			touch(1, game.UP, true)
 			touch(1, game.UP, false)
 			assert(game.player.gear == gear + 1 and game.pedals.has(0))
 		game._physics_process(DT)
+		if i == 210: # Half a second after a full-throttle launch.
+			assert(game.player.slip_speed > 0 and game.sound.tires.pitch_scale > 1)
+			assert(game.vehicle.get_node("FrontWheel").rotation != game.vehicle.get_node("RearWheel").rotation)
+			assert(not game.player.should_shift())
 		if game.player.gear == 3 and game.player.meters >= 168 and not captured:
 			print(game.player.meters, " m, ", game.player.speed * 3.6, " km/h, delta ", game.bot.meters - game.player.meters)
 			assert(game.rival.position.x >= 0 and game.rival.position.x + 2048 * game.rival.scale.x < 1280)
