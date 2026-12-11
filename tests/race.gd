@@ -67,6 +67,10 @@ func run() -> void:
 		press(game.label_for(i))
 		press("Старт")
 		assert(game.distance == [402.336, 804.672, 1609.344][i])
+		var finish_text := "%d / %d м" % [roundi(game.distance), roundi(game.distance)]
+		assert(game.View.progress(0, game.distance) == "0 / %d м" % roundi(game.distance))
+		assert(game.View.progress(game.distance - 0.001, game.distance) != finish_text)
+		assert(game.View.progress(game.distance, game.distance) == finish_text)
 		await process_frame
 		await process_frame
 		var good := drive(6200)

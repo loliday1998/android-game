@@ -1,12 +1,9 @@
 extends Node2D
 
 const GARAGE = preload("res://assets/garage.png")
-const TRACK = preload("res://assets/track.png")
-const LIGHTS = preload("res://assets/lights.png")
+const View = preload("res://race_view.gd")
 const Vaz = preload("res://cars/vaz_21099.tscn")
 const Catalog = preload("res://cars/bumpers.gd")
-const RIVAL = preload("res://assets/rival.png")
-const WHEEL = preload("res://assets/wheel.png")
 const ICE = Color("#84efff")
 const GOLD = Color("#ffb644")
 const INK = Color("#091322")
@@ -14,12 +11,14 @@ const INK = Color("#091322")
 const Racer = preload("res://racer.gd")
 const LENGTHS := [402.336, 804.672, 1609.344]
 const NAMES := ["¼ мили", "½ мили", "1 миля"]
-const GAS := Rect2(1030, 548, 210, 150)
-const DOWN := Rect2(680, 561, 124, 124)
-const UP := Rect2(823, 561, 124, 124)
+const GAS := View.GAS
+const UP := View.UP
+const DOWN := View.DOWN
 enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS }
 
 var sound := preload("res://audio/sound.gd").new()
+var last_up := false
+var rival := Vaz.instantiate()
 var vehicle := Vaz.instantiate()
 var screen := Screen.GARAGE_VIEW
 var selected := 0
@@ -37,6 +36,12 @@ func _ready() -> void:
 	records.load(save_path)
 	add_child(sound)
 	sound.apply_volume(records)
+	add_child(rival)
+	var rival_config := ConfigFile.new()
+	rival_config.set_value("vaz_21099", "paint", 1)
+	rival.configure(rival_config)
+	rival.get_node("Body").modulate = Color(0.47, 0.63, 0.78)
+	rival.scale = Vector2.ONE * 0.18
 	add_child(vehicle)
 	vehicle.configure(records)
 	show_screen(Screen.GARAGE_VIEW)
@@ -159,19 +164,21 @@ func tuning_labels() -> void:
 
 
 func update_vehicle() -> void:
+	rival.visible = screen == Screen.RACE
 	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.RACE]
 	if screen == Screen.RACE:
-		vehicle.scale = Vector2.ONE * 0.20
-		vehicle.position = Vector2(player_nose() - 407, 359)
+		var gap := bot.meters - player.meters
+		var nose := View.nose(gap)
+		vehicle.scale = Vector2.ONE * 0.236
+		var front := 2036 if vehicle.equipped.front.id != "none" else 1970
+		vehicle.position = Vector2(nose - front * vehicle.scale.x, 235)
+		rival.position = Vector2(nose + gap * View.UNIT - 2036 * rival.scale.x, 108)
+		rival.roll(bot.meters)
 		vehicle.roll(player.meters)
 	else:
 		vehicle.position = Vector2(179, 176)
 		vehicle.scale = Vector2.ONE * 0.45
 		vehicle.roll(0)
-
-
-func player_nose() -> float:
-	return 640.0 - minf(player.meters * 4, 150)
 
 
 func volume_changed(value: float, bus: String) -> void:
@@ -213,7 +220,7 @@ func show_screen(next: Screen) -> void:
 	pedals.clear()
 	update_vehicle()
 	for child in get_children():
-		if child == vehicle or child == sound:
+		if child in [vehicle, rival, sound]:
 			continue
 		child.hide()
 		child.queue_free()
@@ -247,7 +254,7 @@ func show_screen(next: Screen) -> void:
 			button("Назад", Rect2(365, 502, 240, 82), garage)
 			button("Старт", Rect2(625, 502, 290, 82), start, true)
 		Screen.RACE:
-			button("В гараж", Rect2(24, 20, 185, 66), garage)
+			button("В гараж", Rect2(32, 18, 168, 55), garage, false, 23)
 		Screen.RESULT:
 			button("Повторить", Rect2(170, 506, 272, 86), start, true)
 			button("Сменить дистанцию", Rect2(460, 506, 360, 86), select)
@@ -285,6 +292,7 @@ func pointer(id: int, point: Vector2, pressed: bool) -> void:
 		elif DOWN.has_point(point):
 			player.shift(-1)
 		if player.gear != previous:
+			last_up = player.gear > previous
 			sound.play("shift")
 
 
@@ -335,17 +343,6 @@ func caption(value: String, x: float, y: float, size: int, color := Color.WHITE)
 	draw_string(font, Vector2(x - width / 2, y), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 
-func car(texture: Texture2D, origin: Vector2, factor: float, meters := 0.0) -> void:
-	draw_set_transform(origin + Vector2(450, 287) * factor, 0, Vector2(446, 18) * factor)
-	draw_circle(Vector2.ZERO, 1, Color(0, 0, 0, 0.62))
-	draw_set_transform(origin, 0, Vector2.ONE * factor)
-	draw_texture_rect(texture, Rect2(0, 0, 900, 300), false)
-	for axle in [177, 723]:
-		draw_set_transform(origin + Vector2(axle, 226) * factor, meters / Racer.RADIUS, Vector2.ONE * factor)
-		draw_texture_rect(WHEEL, Rect2(-64, -64, 128, 128), false)
-	draw_set_transform(Vector2.ZERO)
-
-
 func _draw() -> void:
 	if screen == Screen.SETTINGS:
 		volume_labels()
@@ -360,52 +357,11 @@ func _draw() -> void:
 		else:
 			caption("ВАЗ-21099", 640, 156, 56)
 		return
-	draw_texture(TRACK, Vector2.ZERO)
+	View.track(self)
 	if screen == Screen.RESULT:
 		results()
-		return
-	road()
-	instruments()
-
-
-func road() -> void:
-	# Follow the player, repeating the strip of asphalt before the painted grid.
-	var nose := player_nose()
-	var start_x := nose - player.meters * 12
-	var end_x := start_x + distance * 12
-	var offset := fposmod(start_x - 640, 600)
-	for i in range(-1, 3):
-		draw_texture_rect_region(TRACK, Rect2(offset + 600 * i, 226, 600, 296), Rect2(0, 226, 600, 296))
-	for x in [start_x, end_x]:
-		draw_texture_rect_region(TRACK, Rect2(x, 226, 32, 296), Rect2(656, 226, 32, 296))
-	if end_x < 1280:
-		draw_style_box(panel(INK), Rect2(end_x - 72, 152, 144, 48))
-		caption("ФИНИШ", end_x, 186, 26, GOLD)
-	if start_x > -220:
-		var pole := Vector2(start_x + 112, 80)
-		draw_texture(LIGHTS, pole)
-		draw_circle(pole + Vector2(50, 42), 26, Color.RED if elapsed < -1 else Color("#452332"))
-		if elapsed >= -1:
-			draw_circle(pole + Vector2(50, 109 if elapsed < 0 else 176), 25, GOLD if elapsed < 0 else Color.GREEN)
-	car(RIVAL, Vector2(start_x + bot.meters * 12 - 412, 222), 0.46, bot.meters)
-	draw_style_box(panel(INK), Rect2(238, 20, 485, 66))
-	var progress := "%.3f / %.3f м" % [player.meters, distance]
-	caption(progress.replace(".", ","), 480, 64, 29)
-	draw_style_box(panel(INK), Rect2(889, 20, 366, 66))
-	var message := "%.3f с" % elapsed
-	if elapsed < 0:
-		message = "До старта   %d" % ceili(-elapsed)
-	elif elapsed < 0.7:
-		message = "СТАРТ"
-	elif player.finish >= 0:
-		message = "Ждём соперника"
-	elif bot.finish >= 0:
-		message = "Соперник на финише"
-	caption(message, 1072, 64, 28, GOLD)
-	for i in range(2):
-		var racer: Racer = [bot, player][i]
-		draw_rect(Rect2(24, 106 + i * 14, 1228, 8), INK)
-		draw_rect(Rect2(24, 106 + i * 14, 1228 * racer.meters / distance, 8), Color.CORAL if i == 0 else ICE)
+	else:
+		View.dashboard(self)
 
 
 func results() -> void:
@@ -421,31 +377,3 @@ func results() -> void:
 	caption("Личный рекорд   %.3f с" % best(), 640, 455, 30, ICE)
 	if save_failed:
 		caption("Не удалось сохранить рекорд", 640, 634, 22, Color.CORAL)
-
-
-func instruments() -> void:
-	var center := Vector2(160, 673)
-	draw_arc(center, 114, PI, TAU, 64, ICE, 8, true)
-	draw_arc(center, 114, 1.75 * PI, TAU, 24, Color.CORAL, 8, true)
-	for i in range(33):
-		var direction := Vector2.from_angle(PI + PI * i / 32.0)
-		draw_line(center + direction * 105, center + direction * (92 if i % 4 == 0 else 100), Color.WHITE, 2)
-		if i % 4 == 0:
-			var point := center + direction * 76
-			caption(str(i >> 2), point.x, point.y + 6, 18)
-	draw_line(center, center + Vector2.from_angle(PI + PI * player.rpm / 8000) * 90, GOLD, 5, true)
-	draw_circle(center, 9, GOLD)
-	caption("×1000 об/мин", 160, 706, 18, ICE)
-	caption(str(roundi(player.speed * 3.6)), 389, 646, 82)
-	caption("км/ч", 389, 683, 25, ICE)
-	caption(str(player.gear), 567, 646, 82)
-	caption("передача", 567, 683, 25, ICE)
-	var shift_now := player.gear < 5 and player.shaft_rpm(player.gear) >= 5900
-	for i in range(2):
-		var lit := shift_now and i == 1
-		draw_style_box(panel(Color("#147d56") if lit else Color("#283c53")), DOWN if i == 0 else UP)
-		caption(["−", "+"][i], 742 + i * 143, 645, 66)
-	draw_style_box(panel(GOLD if pedals.is_empty() else ICE), GAS)
-	for y in [570, 582, 594]:
-		draw_rect(Rect2(1060, y, 150, 5), INK)
-	caption("ГАЗ", 1135, 666, 42, INK)
