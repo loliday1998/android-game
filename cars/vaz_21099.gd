@@ -76,6 +76,7 @@ func configure(config: ConfigFile) -> void:
 		var mm := int(config.get_value(car, slot + "_mm", 0))
 		heights[slot] = clampi(snappedi(mm, 5), -50, 25)
 	stance()
+	set_vinyl(Vinyl.read(config,car))
 
 
 func wheel_texture(index: int) -> Texture2D:
@@ -116,3 +117,46 @@ func stance() -> void:
 	$Fenders.visible = heights.front < 0 or heights.rear < 0
 	for slot in mounts:
 		mounts[slot].transform = pose.translated_local(equipped[slot].offset).scaled_local(equipped[slot].get("scale",Vector2.ONE))
+
+
+const Vinyl = preload("res://vinyl/catalog.gd")
+var vinyl_buffer: SubViewport
+var artwork: Node2D
+
+
+# One transparent body-space composite. Mount changes only rebind the texture.
+func set_vinyl(layers: Array) -> void:
+	if not layers.is_empty() and not vinyl_buffer:
+		vinyl_buffer = SubViewport.new()
+		vinyl_buffer.size = Vinyl.CANVAS
+		vinyl_buffer.transparent_bg = true
+		vinyl_buffer.disable_3d = true
+		vinyl_buffer.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		add_child(vinyl_buffer)
+		artwork = preload("res://vinyl/canvas.gd").new()
+		vinyl_buffer.add_child(artwork)
+	if artwork and artwork.layers != layers:
+		artwork.layers = layers.duplicate(true)
+		artwork.queue_redraw()
+		vinyl_buffer.render_target_update_mode = SubViewport.UPDATE_ONCE
+	for sprite in [$Body,$Fenders]:
+		bind_vinyl(sprite,{},layers.is_empty())
+	for slot in mounts:
+		var sprite: Sprite2D = mounts[slot]
+		var part: Dictionary = equipped[slot]
+		if part.has("crop") and not sprite.material and not layers.is_empty():
+			var mat := ShaderMaterial.new()
+			mat.shader = PAINT
+			mat.set_shader_parameter("kit",true)
+			sprite.material = mat
+		if sprite.material:
+			bind_vinyl(sprite,part,layers.is_empty())
+
+
+func bind_vinyl(sprite: Sprite2D, part: Dictionary, empty: bool) -> void:
+	var mat := sprite.material as ShaderMaterial
+	mat.set_shader_parameter("has_vinyl",not empty)
+	if empty: return
+	mat.set_shader_parameter("vinyl",vinyl_buffer.get_texture())
+	mat.set_shader_parameter("origin_px",part.get("offset",Vector2.ZERO))
+	mat.set_shader_parameter("scale_px",part.get("scale",Vector2.ONE))

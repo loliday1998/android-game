@@ -36,7 +36,7 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := View.GAS
 const UP := View.UP
 const DOWN := View.DOWN
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS, STORY }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS, STORY, VINYL }
 const Story = preload("res://story.gd")
 var story := Story.new()
 
@@ -261,7 +261,7 @@ func update_vehicle() -> void:
 	elif screen == Screen.SUSPENSION:
 		vehicle.modulate = Color("d7e1eb")
 	rival.visible = screen == Screen.RACE and story.mode!=Story.Mode.SOLO
-	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.EXTERIOR, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.TECH, Screen.RACE, Screen.RIMS, Screen.TINT, Screen.HUB, Screen.STORY]
+	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.EXTERIOR, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.TECH, Screen.RACE, Screen.RIMS, Screen.TINT, Screen.HUB, Screen.STORY, Screen.VINYL]
 	if screen == Screen.DEALER:
 		vehicle.visible = not city.selected.is_empty()
 		if vehicle.visible:
@@ -363,6 +363,10 @@ func show_screen(next: Screen) -> void:
 	var garage := show_screen.bind(Screen.GARAGE_VIEW)
 	var select := show_screen.bind(Screen.SELECT)
 	match screen:
+		Screen.VINYL:
+			var editor = preload("res://vinyl/editor.gd").new()
+			add_child(editor)
+			editor.open(self)
 		Screen.STORY:
 			story.controls(self)
 		Screen.LOG:
@@ -422,6 +426,7 @@ func show_screen(next: Screen) -> void:
 				height_slider("tint",658)
 				control("Сбросить",Rect2(1014,620,242,80),"reset",func(): set_tint(0); show_screen(Screen.TINT))
 			elif screen == Screen.PAINT:
+				control("Винил",Rect2(1045,5,210,52),"reset",show_screen.bind(Screen.VINYL))
 				var order := [0,3,1,2,4,5]
 				for i in range(order.size()):
 					var id: int = order[i]
@@ -544,6 +549,9 @@ func caption(value: String, x: float, y: float, size: int, color := Color.WHITE)
 
 
 func _draw() -> void:
+	if screen==Screen.VINYL:
+		draw_texture_rect(Garage.BOOTH,Rect2(0,0,1280,517),false)
+		return
 	if screen==Screen.STORY:
 		story.dialogue(self)
 		return
