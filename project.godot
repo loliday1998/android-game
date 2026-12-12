@@ -3,7 +3,9 @@ config_version=5
 [application]
 config/name="Старт 99"
 config/icon="res://assets/cars/vaz_21099/wheel.png"
-run/main_scene="res://main.tscn"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.02,0.03,0.05,1)
+run/main_scene="res://loading.tscn"
 
 [display]
 window/size/viewport_width=1280
