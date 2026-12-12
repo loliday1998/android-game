@@ -5,6 +5,7 @@ const Shop = preload("res://tyre_shop.gd")
 const V = preload("res://garage_view.gd")
 const MAP = preload("res://assets/garage/city_map.png")
 const LOCATIONS := [
+	{"title":"Кирилл","icon":"flag","point":Vector2(498,493),"screen":"STORY"},
 	{"title":"Гараж","icon":"home","point":Vector2(306,285),"screen":"GARAGE_VIEW"},
 	{"title":"Автосалон","icon":"shop","point":Vector2(913,211),"screen":"DEALER"},
 	{"title":"Трасса","icon":"flag","point":Vector2(803,602),"screen":"SELECT"}
@@ -57,8 +58,9 @@ func controls(g) -> void:
 	g.control("Назад",Rect2(0,4,94,62),"back",visit.bind(g,"GARAGE_VIEW" if city else "CITY"))
 	if city:
 		for place in LOCATIONS:
+			if place.screen=="STORY" and not g.story.unlocked(g): continue
 			var btn = g.control(place.title,Rect2(place.point-Vector2(112,99),Vector2(224,108)),
-				"pin",visit.bind(g,place.screen))
+				"pin",g.story.enter.bind(g,true) if place.screen=="STORY" else visit.bind(g,place.screen))
 			btn.status = place.icon
 		return
 	var x := 24

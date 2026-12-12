@@ -36,7 +36,8 @@ static func strip(canvas: CanvasItem, tex: Texture2D, y: int, width: int, height
 
 
 static func track(g) -> void:
-	var gap: float = g.bot.meters - g.player.meters
+	var solo: bool = g.story.mode==g.Story.Mode.SOLO
+	var gap: float = 0.0 if solo else g.bot.meters - g.player.meters
 	var camera: float = g.player.meters * UNIT + 765 - nose(gap)
 	strip(g, SKY, 0, 1280, 167, camera * 0.035)
 	strip(g, ROAD, 190, 1280, 267, camera)
@@ -64,6 +65,7 @@ static func track(g) -> void:
 			if i == active:
 				g.draw_circle(lamp, 26, Color(color, 0.19), true, -1, true)
 				g.draw_circle(lamp + Vector2(-4,-5), 6, Color(1,1,1,0.5))
+	if g.screen == g.Screen.RESULT: return
 	g.draw_colored_polygon(PackedVector2Array([Vector2(490,0), Vector2(790,0),
 		Vector2(758,80), Vector2(522,80)]), Color("#0d1421ed"))
 	for side in [-1,1]:
@@ -71,7 +73,7 @@ static func track(g) -> void:
 			Vector2(640+side*142,21), Vector2(640+side*218,21)]), AMBER, 2, true)
 	g.caption(g.NAMES[g.selected].to_upper(), 640, 32, 27)
 	g.caption(progress(g.player.meters, g.distance), 640, 66, 26, AMBER)
-	var info := "Отрыв  %+.1f м" % -gap
+	var info := "Тренировка" if solo else "Отрыв  %+.1f м" % -gap
 	if g.elapsed < 0:
 		info = "До старта  %d" % ceili(-g.elapsed)
 	elif g.elapsed < 0.6:

@@ -83,6 +83,7 @@ func play(cue: String) -> void:
 func begin(player: Racer, bot: Racer) -> void:
 	stop()
 	for car in [player, bot]:
+		if car==null: continue
 		var layers := Engines.profile(car.engine_id)
 		var voices := []
 		for layer in layers:

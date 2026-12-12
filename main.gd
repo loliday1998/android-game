@@ -36,7 +36,9 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := View.GAS
 const UP := View.UP
 const DOWN := View.DOWN
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS, STORY }
+const Story = preload("res://story.gd")
+var story := Story.new()
 
 var sound := preload("res://audio/sound.gd").new()
 var last_up := false
@@ -106,15 +108,25 @@ func refresh_power() -> void:
 
 func start() -> void:
 	logbook.clear()
+	last_up = false
+	story.reward = 0
+	story.cut_time = 0
 	distance = LENGTHS[selected]
 	player = Racer.new()
 	player.configure(records)
 	player.motor.coolant = temperatures.get(Fleet.active(records),85.0)
 	bot = Racer.new()
+	var duel := story.mode==Story.Mode.KIRILL
+	if story.mode!=Story.Mode.FREE: player.motor.coolant = story.start_temp
+	var opponent := Fleet.stock(Fleet.SEVEN if duel else Fleet.FIRST)
+	opponent.set_value(Fleet.active(opponent),"paint",2 if duel else 1)
+	if duel: bot.configure(opponent)
+	rival.configure(opponent)
+	rival.get_node("Body").modulate = Color.WHITE if duel else Color(0.47,0.63,0.78)
 	elapsed = -3.0
 	save_failed = false
 	show_screen(Screen.RACE)
-	sound.begin(player, bot)
+	sound.begin(player, null if story.mode==Story.Mode.SOLO else bot)
 
 
 func equip(slot: String, id: String) -> void:
@@ -248,8 +260,8 @@ func update_vehicle() -> void:
 		vehicle.modulate = Color("e1cee9")
 	elif screen == Screen.SUSPENSION:
 		vehicle.modulate = Color("d7e1eb")
-	rival.visible = screen == Screen.RACE
-	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.EXTERIOR, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.TECH, Screen.RACE, Screen.RIMS, Screen.TINT, Screen.HUB]
+	rival.visible = screen == Screen.RACE and story.mode!=Story.Mode.SOLO
+	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.EXTERIOR, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.TECH, Screen.RACE, Screen.RIMS, Screen.TINT, Screen.HUB, Screen.STORY]
 	if screen == Screen.DEALER:
 		vehicle.visible = not city.selected.is_empty()
 		if vehicle.visible:
@@ -259,14 +271,14 @@ func update_vehicle() -> void:
 			vehicle.roll(0)
 		return
 	if screen == Screen.RACE:
-		var gap := bot.meters - player.meters
+		var gap := 0.0 if story.mode==Story.Mode.SOLO else bot.meters - player.meters
 		var nose := View.nose(gap)
 		vehicle.scale = Vector2.ONE * 0.236
 		var front := 2036 if vehicle.equipped.front.id != "none" else 1970
 		if vehicle.classic:
 			front = 1979 if vehicle.equipped.front.id != "none" else 1954
 		vehicle.position = Vector2(nose - front * vehicle.scale.x, 235)
-		rival.position = Vector2(nose + gap * View.UNIT - 2036 * rival.scale.x, 108)
+		rival.position = Vector2(nose + gap * View.UNIT - (1979 if rival.classic else 2036) * rival.scale.x, 108)
 		rival.roll(bot.meters, bot.spin_meters)
 		vehicle.roll(player.meters, player.visible_spin)
 	else:
@@ -337,6 +349,9 @@ func show_screen(next: Screen) -> void:
 		sound.stop(next == Screen.RESULT)
 	if screen == Screen.DEALER and next != Screen.DEALER:
 		vehicle.configure(records)
+	if next in [Screen.GARAGE_VIEW,Screen.CITY,Screen.SELECT] and story.mode!=Story.Mode.FREE:
+		selected = story.old_distance
+		story.mode = Story.Mode.FREE
 	screen = next
 	pedals.clear()
 	update_vehicle()
@@ -348,6 +363,8 @@ func show_screen(next: Screen) -> void:
 	var garage := show_screen.bind(Screen.GARAGE_VIEW)
 	var select := show_screen.bind(Screen.SELECT)
 	match screen:
+		Screen.STORY:
+			story.controls(self)
 		Screen.LOG:
 			control("К результатам",Rect2(20,12,240,60),"tab",show_screen.bind(Screen.RESULT))
 		Screen.CAL:
@@ -359,6 +376,7 @@ func show_screen(next: Screen) -> void:
 			button("Назад", Rect2(490, 547, 300, 78), garage)
 		Screen.GARAGE_VIEW:
 			refresh_power()
+			control("Сюжет",Rect2(292,4,210,53),"tab",story.enter.bind(self))
 			control("Город",Rect2(535,4,210,53),"reset",show_screen.bind(Screen.CITY))
 			for step in [-1,1]:
 				control("‹" if step<0 else "›",Rect2(18 if step<0 else 1174,278,88,94),
@@ -423,6 +441,14 @@ func show_screen(next: Screen) -> void:
 			button("В гараж", Rect2(32, 18, 168, 55), garage, false, 23)
 		Screen.RESULT:
 			control("Телеметрия",Rect2(495,604,290,56),"reset",show_screen.bind(Screen.LOG))
+			if story.mode!=Story.Mode.FREE:
+				if story.mode==Story.Mode.SOLO:
+					control("В город",Rect2(196,507,431,78),"action",show_screen.bind(Screen.CITY))
+				else:
+					control("Повторить заезд",Rect2(196,507,431,78),"action",start)
+				control("В гараж",Rect2(650,507,431,78),"tab",garage)
+				queue_redraw()
+				return
 			button("Повторить", Rect2(170, 506, 272, 86), start, true)
 			button("Сменить дистанцию", Rect2(460, 506, 360, 86), select)
 			button("В гараж", Rect2(838, 506, 272, 86), garage)
@@ -478,17 +504,18 @@ func _physics_process(dt: float) -> void:
 	var gas := not pedals.is_empty()
 	if elapsed < 0:
 		player.rev(dt, gas)
-		bot.rev(dt, elapsed > -0.8)
+		if story.mode!=Story.Mode.SOLO: bot.rev(dt, elapsed > -0.8)
 		elapsed = minf(0, elapsed + dt)
 		if elapsed > -0.000001:
 			elapsed = 0
 		sound.update(dt, elapsed)
 		return
-	if bot.road_rpm(bot.gear) >= 5550:
+	if story.mode!=Story.Mode.SOLO and bot.road_rpm(bot.gear) >= 5550:
 		bot.shift(1)
 	var unfinished := player.finish < 0
 	player.advance(dt, elapsed, distance, gas)
-	bot.advance(dt, elapsed, distance, elapsed >= 0.22)
+	if player.limiting and unfinished: story.cut_time += dt
+	if story.mode!=Story.Mode.SOLO: bot.advance(dt, elapsed, distance, elapsed >= 0.22)
 	elapsed += dt
 	if unfinished: logbook.record(player,elapsed)
 	sound.update(dt, elapsed)
@@ -497,8 +524,9 @@ func _physics_process(dt: float) -> void:
 	update_vehicle()
 	if unfinished and player.finish >= 0 and player.finish < best():
 		records.set_value("times", str(selected), player.finish)
-		save_failed = records.save(save_path) != OK
-	if player.finish >= 0 and bot.finish >= 0:
+		if story.mode==Story.Mode.FREE: save_failed = records.save(save_path) != OK
+	if player.finish >= 0 and (story.mode==Story.Mode.SOLO or bot.finish >= 0):
+		if story.mode!=Story.Mode.FREE: story.finish(self)
 		show_screen(Screen.RESULT)
 
 
@@ -516,6 +544,9 @@ func caption(value: String, x: float, y: float, size: int, color := Color.WHITE)
 
 
 func _draw() -> void:
+	if screen==Screen.STORY:
+		story.dialogue(self)
+		return
 	if screen==Screen.PRESETS:
 		presets.draw(self)
 		return
@@ -561,7 +592,11 @@ func _draw() -> void:
 
 
 func results() -> void:
+	draw_rect(Rect2(0,412,1280,308),INK.darkened(0.35))
 	draw_style_box(panel(INK), Rect2(120, 55, 1040, 600))
+	if story.mode!=Story.Mode.FREE:
+		story.results(self)
+		return
 	var title := "Вы победили" if player.finish < bot.finish else "Победил соперник"
 	caption("Ничья" if player.finish == bot.finish else title, 640, 142, 50, GOLD)
 	caption(label_for(selected), 640, 201, 31)
