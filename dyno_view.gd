@@ -25,6 +25,7 @@ func measure(g, stock: bool) -> void:
 	var cfg = ConfigFile.new()
 	cfg.parse(g.records.encode_to_text())
 	var run := D.pull(P.snapshot(P.Fleet.stock(P.Fleet.active(cfg)) if stock else cfg),gear)
+	run.zones = D.recommend(run.setup)
 	cfg.set_value(P.Fleet.section(cfg,"dyno"),key("stock" if stock else "last"),run)
 	if cfg.save(g.save_path) == OK:
 		g.records = cfg
@@ -37,6 +38,7 @@ func measure(g, stock: bool) -> void:
 func controls(g) -> void:
 	reference = g.records.get_value(P.Fleet.section(g.records,"dyno"),key("stock"),{})
 	last = g.records.get_value(P.Fleet.section(g.records,"dyno"),key("last"),{})
+	g.control("Настройки ЭБУ",Rect2(124,92,278,54),"tab",g.show_screen.bind(g.Screen.CAL))
 	for i in 5:
 		g.control(str(i+1),Rect2(24+i*97,408,89,61),"tab",choose.bind(g,i+1),gear==i+1)
 	g.control("Замер стока",Rect2(23,497,479,72),"choice",measure.bind(g,true))
@@ -84,6 +86,7 @@ func draw(g) -> void:
 
 
 func same_setup(a: Dictionary,b: Dictionary) -> bool:
+	if a.get("limit",6300)!=b.limit or a.get("lamp",0)!=b.lamp: return false
 	if a.ids != b.ids or a.engine != b.engine or a.tyres != b.tyres or not is_equal_approx(a.target,b.target):
 		return false
 	for i in 6:
@@ -105,15 +108,24 @@ func plot(g, run: Dictionary, overlay: bool, pressure: bool) -> void:
 		var x := 620+i*100
 		g.draw_line(Vector2(x,y),Vector2(x,y+height),Color("383e47"),1)
 		if pressure or not turbo:
-			g.caption(str(D.FIRST+i*800),x,562,17,W.SOFT)
+			g.caption(str(D.FIRST+i*950),x,562,17,W.SOFT)
 	if pressure or not turbo:
-		g.caption("об/мин",920,586,17,W.SOFT)
+		var cut: int = run.setup.get("limit",6300)
+		var hint: int = run.setup.get("lamp",0)
+		if hint==0 and gear<5 and run.has("zones"): hint = run.zones[gear-1]
+		var label := "Отсечка %d" % cut
+		for point in [cut,hint]:
+			if point<1500 or (point==hint and gear==5): continue
+			var x: float = 620+(point-1500)/9.5
+			g.draw_line(Vector2(x,200),Vector2(x,535),Color.CORAL if point==cut else Color.GREEN,2)
+		if hint and gear<5: label += "    •    Подсказка %d" % hint
+		g.caption(label+" об/мин",920,586,18,W.SOFT)
 	for series in ([2] if pressure else [0,1]):
 		for base in ([true,false] if overlay else [false]):
 			var rows: Array = reference.samples if base else run.samples
 			var points := PackedVector2Array()
 			for i in rows.size():
-				points.append(Vector2(620+600.0*i/(rows.size()-1),y+height*(1.0-rows[i][series]/maximum)))
+				points.append(Vector2(620+600.0*i/57,y+height*(1.0-rows[i][series]/maximum)))
 			if base:
 				for i in range(0,points.size()-1,2):
 					g.draw_line(points[i],points[i+1],Color(COLORS[series],0.65),2,true)

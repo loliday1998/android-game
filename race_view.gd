@@ -89,6 +89,14 @@ static func track(g) -> void:
 
 static func needle(g, center: Vector2, value: float) -> void:
 	g.draw_texture(TACH if center.x < 640 else SPEED, center - Vector2(150,150))
+	if center.x < 640:
+		var r = g.player
+		if r.gear < 5 and not r.zones.is_empty():
+			var best: float = r.zones[r.gear-1]
+			var a := deg_to_rad(145+best/32)
+			g.draw_arc(center,117,a-0.16,minf(a+0.07,deg_to_rad(145+r.engine.limit/32)),24,Color("53eb98"),10,true)
+		var cut := Vector2.from_angle(deg_to_rad(145+r.engine.limit/32))
+		g.draw_line(center+cut*108,center+cut*131,Color("ff4141"),4,true)
 	var angle := deg_to_rad(145 + clampf(value,0,1)*250)
 	var tip := Vector2.from_angle(angle)*124
 	for w in [13,8]:

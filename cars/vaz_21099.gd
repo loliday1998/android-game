@@ -32,8 +32,8 @@ func load_model(car: String) -> void:
 	var panels := "mask.png" if classic else "cabin_mask.png"
 	$Body/Glass.texture = load(dir+"glass.png")
 	$Body/Reflections.texture = load(dir+"shine.png")
-	$RearWheel.position.x = 479 if classic else 465
-	$FrontWheel.position.x = 1679 if classic else 1659
+	$RearWheel.position.x = 499 if classic else 465
+	$FrontWheel.position.x = 1671 if classic else 1659
 	for sprite in [$Body,$Fenders]:
 		sprite.texture = load(dir+body)
 		sprite.material.set_shader_parameter("panels",load(dir+panels))
@@ -101,7 +101,10 @@ func stance() -> void:
 	var rear: Vector2 = $RearWheel.position
 	var span: float = $FrontWheel.position.x - rear.x
 	var pixels: float = span / (Fleet.CARS[model].base * 1000.0)
-	var angle := asin((heights.rear - heights.front) * pixels / span)
+	# The front arch is 13 px higher in the source art. Level the lips
+	# around the fixed wheel centres without tilting the tyre contact line.
+	var rake := 13.0 if classic else 0.0
+	var angle := asin(((heights.rear - heights.front) * pixels + rake) / span)
 	var lift := Vector2(0, -heights.rear * pixels)
 	var pose := Transform2D(angle, rear + lift - rear.rotated(angle))
 	$Body.transform = pose

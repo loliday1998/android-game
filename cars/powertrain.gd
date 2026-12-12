@@ -10,6 +10,7 @@ var intake: Dictionary
 var exhaust: Dictionary
 var muffler: Dictionary
 var kit: Dictionary
+var gear := 1
 var rotor := 0.0 # rad/s
 var boost := 0.0 # bar gauge
 var back_pressure := 0.0

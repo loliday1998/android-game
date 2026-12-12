@@ -5,9 +5,12 @@ const Fleet = preload("res://cars/fleet.gd")
 const Car = preload("res://cars/stock_21099.gd")
 const Engines = preload("res://cars/engines.gd")
 const Tyres = preload("res://cars/tyres.gd")
-const SLOTS := {"intake":"Впуск", "exhaust":"Выпуск", "muffler":"Глушитель", "turbo":"Турбина", "box":"КПП"}
+const SLOTS := {"intake":"Впуск", "exhaust":"Выпуск", "muffler":"Глушитель", "turbo":"Турбина", "box":"КПП","ecu":"ЭБУ"}
 # Each slot's first entry is factory equipment. IDs are permanent save keys.
 const ITEMS := {
+	"ecu":{
+		"base_ecu":{"title":"Заводской","price":0,"limit":6300},
+		"pro_ecu":{"title":"Программируемый","price":300,"limit":7200}},
 	"intake": {
 		"air_std":{"title":"Штатный впуск","price":0,"loss":0.040},
 		"air_flow":{"title":"Спортивный впуск","price":200,"loss":0.015}},
@@ -89,5 +92,10 @@ static func snapshot(cfg: ConfigFile) -> Dictionary:
 	var target := 0.0
 	if kit.max_bar > 0:
 		target = clampf(snappedf(cfg.get_value(Fleet.section(cfg,"setup"),ids.turbo,kit.default_bar),0.05),0.05,kit.max_bar)
-	return {"ids":ids,"ratios":ratios,"target":target,"tyres":Tyres.installed(cfg),
+	var tune := Fleet.section(cfg,"setup")
+	var programmable: bool = ids.ecu=="pro_ecu"
+	var ceiling := 6300
+	var limit := clampi(snappedi(cfg.get_value(tune,"limit",6300),100),4500,ceiling) if programmable else 6300
+	var lamp := clampi(cfg.get_value(tune,"lamp",0),0,limit-100)
+	return {"limit":limit,"ceiling":ceiling,"lamp":lamp,"ids":ids,"ratios":ratios,"target":target,"tyres":Tyres.installed(cfg),
 		"car":car,"engine":cfg.get_value(car,"engine_id",Fleet.CARS[car].engine)}

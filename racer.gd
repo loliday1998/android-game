@@ -29,6 +29,10 @@ var rpm: float = engine.idle
 var speed := 0.0
 var meters := 0.0
 var finish := -1.0
+var reaction := -1.0
+var split := -1.0
+var zones := []
+var clutch_slip := 0.0
 var shift_delay := 0.0
 # Driven tyre surface speed above road speed (m/s) and accumulated extra travel.
 var slip_speed := 0.0
@@ -42,6 +46,9 @@ func configure(cfg: ConfigFile) -> void:
 	road_mass = mass + AXLE_MASS
 	motor = Powertrain.new(setup)
 	engine_id = setup.engine
+	engine = engine.duplicate()
+	engine.limit = setup.limit
+	zones = preload("res://cars/dyno.gd").recommend(setup)
 	tyre_grip = Powertrain.Parts.Tyres.SETS[setup.tyres].grip
 
 
@@ -55,7 +62,12 @@ func shift(direction: int) -> void:
 
 
 func should_shift() -> bool:
-	return gear < Car.RATIOS.size() and road_rpm(gear) >= engine.shift_hint
+	if gear >= Car.RATIOS.size() or shift_delay > 0:
+		return false
+	var hint: float = motor.setup.lamp
+	if hint == 0:
+		hint = zones[gear-1] if not zones.is_empty() else engine.shift_hint
+	return road_rpm(gear) >= hint
 
 
 func road_rpm(number: int) -> float:
@@ -112,6 +124,10 @@ func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 	if contact < required:
 		next_slip = maxf(0, slip_speed + ((drive - contact) / wheel_mass - acceleration) * dt)
 	var travel := (speed + next_speed) * 0.5 * dt
+	if gas and reaction < 0:
+		reaction = elapsed
+	if split < 0 and meters+travel >= 18.3:
+		split = elapsed + dt*(18.3-meters)/travel
 	var fraction := 1.0
 	if meters + travel >= distance:
 		fraction = (distance - meters) / travel
@@ -124,6 +140,7 @@ func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 	slip_speed = lerpf(old_slip, next_slip, fraction)
 	spin_meters += (old_slip + slip_speed) * 0.5 * dt * fraction
 	rpm = minf(rpm, engine.limit)
+	clutch_slip = maxf(0,rpm-shaft_rpm(gear)) if gas and shift_delay==0 else 0.0
 
 
 # Returns tangential driving force (N) and effective driven rotating mass (kg).

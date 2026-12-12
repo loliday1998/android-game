@@ -26,7 +26,7 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := View.GAS
 const UP := View.UP
 const DOWN := View.DOWN
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL }
 
 var sound := preload("res://audio/sound.gd").new()
 var last_up := false
@@ -39,6 +39,8 @@ var player := Racer.new()
 var bot := Racer.new()
 var elapsed := -3.0
 var pedals := {}
+var logbook := preload("res://telemetry.gd").new()
+var calibration := preload("res://calibration.gd").new()
 var records := ConfigFile.new()
 var save_path := "user://times.cfg"
 var save_failed := false
@@ -86,6 +88,7 @@ func choose(index: int) -> void:
 
 
 func start() -> void:
+	logbook.clear()
 	distance = LENGTHS[selected]
 	player = Racer.new()
 	player.configure(records)
@@ -318,6 +321,10 @@ func show_screen(next: Screen) -> void:
 	var garage := show_screen.bind(Screen.GARAGE_VIEW)
 	var select := show_screen.bind(Screen.SELECT)
 	match screen:
+		Screen.LOG:
+			control("К результатам",Rect2(20,12,240,60),"tab",show_screen.bind(Screen.RESULT))
+		Screen.CAL:
+			calibration.controls(self)
 		Screen.CITY, Screen.DEALER:
 			city.controls(self)
 		Screen.SETTINGS:
@@ -381,6 +388,7 @@ func show_screen(next: Screen) -> void:
 		Screen.RACE:
 			button("В гараж", Rect2(32, 18, 168, 55), garage, false, 23)
 		Screen.RESULT:
+			control("Телеметрия",Rect2(495,604,290,56),"reset",show_screen.bind(Screen.LOG))
 			button("Повторить", Rect2(170, 506, 272, 86), start, true)
 			button("Сменить дистанцию", Rect2(460, 506, 360, 86), select)
 			button("В гараж", Rect2(838, 506, 272, 86), garage)
@@ -444,6 +452,7 @@ func _physics_process(dt: float) -> void:
 	player.advance(dt, elapsed, distance, gas)
 	bot.advance(dt, elapsed, distance, elapsed >= 0.22)
 	elapsed += dt
+	if unfinished: logbook.record(player,elapsed)
 	sound.update(dt, elapsed)
 	if unfinished and player.finish >= 0:
 		sound.play("finish")
@@ -469,6 +478,12 @@ func caption(value: String, x: float, y: float, size: int, color := Color.WHITE)
 
 
 func _draw() -> void:
+	if screen == Screen.LOG:
+		logbook.draw(self)
+		return
+	if screen == Screen.CAL:
+		calibration.draw(self)
+		return
 	if screen in [Screen.CITY,Screen.DEALER]:
 		city.draw(self)
 		return
@@ -503,7 +518,8 @@ func results() -> void:
 	caption("Соперник", 865, 271, 28, Color.CORAL)
 	caption("%.3f с" % player.finish, 415, 333, 46)
 	caption("%.3f с" % bot.finish, 865, 333, 46)
-	caption("Ваша скорость на финише   %.1f км/ч" % (player.speed * 3.6), 640, 399, 28)
-	caption("Личный рекорд   %.3f с" % best(), 640, 455, 30, ICE)
+	caption("Ваша скорость на финише   %.1f км/ч" % (player.speed * 3.6), 640, 382, 24)
+	caption("Реакция  %.3f с     •     18,3 м  %.3f с" % [player.reaction,player.split],640,424,24)
+	caption("Личный рекорд   %.3f с" % best(), 640, 471, 26, ICE)
 	if save_failed:
 		caption("Не удалось сохранить рекорд", 640, 634, 22, Color.CORAL)

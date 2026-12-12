@@ -48,6 +48,9 @@ static func draw(g) -> void:
 	g.draw_texture_rect(bg,Rect2(0,0,1280,655 if bg == NIGHT else 615),false)
 	if g.screen == g.Screen.TUNING:
 		g.draw_rect(Rect2(0,0,1280,600),Color(0.06,0.02,0.08,0.3))
+	if g.screen in [g.Screen.SUSPENSION,g.Screen.RIMS]:
+		g.draw_style_box(g.panel(Color("15171ae6")),Rect2(899,74,356,44))
+		g.caption("Только внешний вид",1077,104,21,GOLD)
 	if g.screen == g.Screen.SUSPENSION:
 		platform(g)
 	g.draw_rect(Rect2(0,0,1280,62),Color("101013ed"))

@@ -189,7 +189,7 @@ func draw_box(g) -> void:
 	g.draw_style_box(g.panel(PANEL),Rect2(556,88,709,614))
 	var editable := not fields.is_empty()
 	V.title(g,"Регулируемая КПП" if editable else "Штатная КПП",778,124,26)
-	var limit: float = P.Engines.specs(setup.engine).limit
+	var limit: float = setup.limit
 	g.caption("Отсечка  %d об/мин" % limit,1112,122,20,GOLD)
 	var values := draft()
 	var ok := P.valid(values)
