@@ -1,7 +1,7 @@
 extends Control
 
 const GARAGE := "res://main.tscn"
-const ART := "res://assets/splash.png"
+const ART := "res://assets/splash.jpg"
 const AMBER := Color("ffad30")
 var artwork: Texture2D
 var progress := 0.0
