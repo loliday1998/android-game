@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+<defs><linearGradient id="amber" x2="0" y2="1"><stop stop-color="#ffce64"/><stop offset="1" stop-color="#f28604"/></linearGradient></defs>
+<circle cx="10" cy="10.7" r="9" fill="#381c06"/>
+<circle cx="10" cy="10" r="8" fill="url(#amber)" stroke="#ffda83" stroke-width="1.5"/>
+</svg>

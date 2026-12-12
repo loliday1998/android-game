@@ -2,7 +2,15 @@ shader_type canvas_item;
 
 uniform sampler2D panels : filter_linear_mipmap, repeat_disable;
 uniform int paint = 0;
+uniform vec4 base : source_color;
+uniform float reference = 0.0;
 uniform bool fenders = false;
+
+varying vec3 lighting;
+
+void vertex() {
+	lighting = COLOR.rgb;
+}
 
 void fragment() {
 	float coverage = texture(panels, UV).r;
@@ -14,14 +22,12 @@ void fragment() {
 			discard;
 		}
 	}
-	if (paint != 0) {
-		float light = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));
-		float value = 1.0 - pow(1.0 - light, 3.2);
-		vec3 finish = vec3(value);
-		if (paint == 1) {
-			finish *= vec3(1.0, 0.095, 0.12);
-			finish += vec3(0.0, 0.88, 0.85) * smoothstep(0.43, 0.92, light);
-		}
-		COLOR.rgb = mix(COLOR.rgb, finish, coverage);
+	if (paint != 0 || reference > 0.0) {
+		vec3 tex = texture(TEXTURE, UV).rgb;
+		float light = dot(tex, vec3(0.299, 0.587, 0.114));
+		float mid = reference > 0.0 ? reference : 0.52;
+		vec3 finish = base.rgb * pow(min(light / mid, 1.0), 0.73);
+		finish = mix(finish, vec3(1.0), pow(max(0.0, (light - mid) / (1.0 - mid)), 1.55));
+		COLOR.rgb = mix(COLOR.rgb, finish * lighting, coverage);
 	}
 }

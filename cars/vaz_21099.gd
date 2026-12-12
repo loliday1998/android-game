@@ -2,8 +2,9 @@ extends Node2D
 
 const Catalog = preload("res://cars/bumpers.gd")
 const Racer = preload("res://racer.gd")
-const MASK = preload("res://assets/cars/vaz_21099/paint_mask.png")
+const MASK = preload("res://assets/cars/vaz_21099/cabin_mask.png")
 const PAINT = preload("res://cars/paint.gdshader")
+const FINISHES := [Color("5782ba"), Color("bb1421"), Color("eeeeed"), Color("393c42"), Color("acb0b9"), Color("176349")]
 const MM_TO_PX := 1194.0 / (Racer.Car.WHEELBASE * 1000.0)
 @onready var mounts := {"front": $FrontBumper, "rear": $RearBumper, "skirt": $SideSkirt}
 var equipped := {}
@@ -21,9 +22,10 @@ func _ready() -> void:
 
 
 func configure(config: ConfigFile) -> void:
-	paint = clampi(int(config.get_value("vaz_21099", "paint", 0)), 0, 2)
+	paint = clampi(int(config.get_value("vaz_21099", "paint", 0)), 0, 5)
 	for sprite in [$Body, $Fenders]:
 		sprite.material.set_shader_parameter("paint", paint)
+		sprite.material.set_shader_parameter("base", FINISHES[paint])
 	for slot in mounts:
 		var id := str(config.get_value("vaz_21099", slot, "none" if slot == "skirt" else slot + "_stock"))
 		var part := Catalog.lookup(slot, id)
@@ -37,6 +39,8 @@ func configure(config: ConfigFile) -> void:
 			material_for_part.shader = PAINT
 			material_for_part.set_shader_parameter("panels", load(part.mask))
 			material_for_part.set_shader_parameter("paint", paint)
+			material_for_part.set_shader_parameter("base", FINISHES[paint])
+			material_for_part.set_shader_parameter("reference", {"front": 0.27, "rear": 0.37, "skirt": 0.4}[slot])
 			sprite.material = material_for_part
 	for slot in heights:
 		var mm := int(config.get_value("vaz_21099", slot + "_mm", 0))
@@ -50,8 +54,10 @@ func roll(meters: float, spin_meters := 0.0) -> void:
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2(1024, 717), 0, Vector2(985, 35))
-	draw_circle(Vector2.ZERO, 1, Color(0, 0, 0, 0.62))
+	# Feather the shadow across the ground, independently of body roll.
+	for i in range(12):
+		draw_set_transform(Vector2(1024, 717), 0, Vector2(1020-i*22, 42-i*2.5))
+		draw_circle(Vector2.ZERO, 1, Color(0, 0, 0, 0.105))
 
 
 func stance() -> void:

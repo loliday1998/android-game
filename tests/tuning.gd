@@ -31,10 +31,10 @@ func check(front: bool, rear: bool) -> void:
 
 
 func press(title: String, side := "") -> void:
+	if side != "":
+		press("Передний бампер" if side=="front" else "Задний бампер")
 	for node in game.get_children():
 		if node is Button and node.visible and node.text == title:
-			if side != "" and (node.position.x > 640) != (side == "front"):
-				continue
 			node.pressed.emit()
 			return
 	assert(false, title)
@@ -58,7 +58,7 @@ func run() -> void:
 	for combination in [[true,true], [false,true], [true,false], [false,false], [true,true]]:
 		var front: bool = combination[0]
 		var rear: bool = combination[1]
-		press("Тюнинг")
+		press("Обвес")
 		press("Штатный" if front else "Снять", "front")
 		press("Штатный" if rear else "Снять", "rear")
 		check(front, rear)

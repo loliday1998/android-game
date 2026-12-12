@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="240">
+<defs><linearGradient id="glass" x2="0.15" y2="1"><stop stop-color="#b3d5ff" stop-opacity=".18"/><stop offset="1" stop-color="#c1d9ff" stop-opacity=".02"/></linearGradient></defs>
+<path fill="url(#glass)" d="M37 200L178 38H237L151 208H40Z M215 170L284 44H532L539 210H215Z M590 46L755 51L881 160L846 212H606Z"/>
+<path fill="#fff" opacity=".34" d="M117 123L187 122L184 128L112 129Z M249 121L414 119L410 125L246 127Z M422 119L508 118L504 124L418 125Z M604 117L677 116L673 122L604 123Z M684 116L813 115L816 120L680 122Z"/>
+<path fill="#fff" opacity=".08" d="M290 46H352L251 206H217Z M629 49H675L763 208H722Z"/>
+</svg>
