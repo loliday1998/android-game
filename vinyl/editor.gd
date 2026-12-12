@@ -8,6 +8,12 @@ const MUTED := Color("a6b0bd")
 const VECTORS := [Vector2.LEFT,Vector2.UP,Vector2.DOWN,Vector2.RIGHT]
 const ICONS := ["←","↑","↓","→"]
 const PER_PAGE := 4
+const Groups = preload("res://vinyl/groups.gd")
+var groups := {}
+var group_id := 0
+var multi := false
+var marked := []
+var renaming := false
 var game
 var layers := []
 var selected := -1
@@ -39,7 +45,12 @@ func open(owner_game) -> void:
 	z_index = 5
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layers = Catalog.read(game.records,game.vehicle.model)
-	select(layers.size()-1)
+	groups = game.records.get_value(game.vehicle.model,"vinyl_groups",{}).duplicate(true)
+	Groups.prune(layers,groups)
+	if not layers.is_empty() and layers.back().has("group"):
+		select_group(layers.back().group)
+	else:
+		select(layers.size()-1)
 
 
 func current() -> Dictionary:
@@ -47,7 +58,8 @@ func current() -> Dictionary:
 
 
 func snapshot() -> Dictionary:
-	return {"layers":layers.duplicate(true),"selected":selected}
+	return {"layers":layers.duplicate(true),"selected":selected,
+		"groups":groups.duplicate(true),"group_id":group_id}
 
 
 func begin() -> void:
@@ -56,7 +68,7 @@ func begin() -> void:
 
 
 func commit() -> void:
-	if not before.is_empty() and before.layers != layers:
+	if not before.is_empty() and (before.layers != layers or before.groups != groups):
 		undo.append(before)
 		if undo.size()>150: undo.pop_front()
 		redo.clear()
@@ -66,7 +78,8 @@ func commit() -> void:
 
 func restore(state: Dictionary) -> void:
 	layers = state.layers
-	select(state.selected)
+	groups = state.groups
+	select(state.selected,state.group_id)
 
 
 func history(back: bool) -> void:
@@ -78,11 +91,110 @@ func history(back: bool) -> void:
 	restore(src.pop_back())
 
 
-func select(index: int) -> void:
+func target_item() -> Dictionary:
+	return groups[group_id] if group_id else current()
+
+
+func select(index: int, id := 0) -> void:
 	selected = index
-	list_page = (layers.size()-1-selected)/PER_PAGE if selected>=0 else 0
+	group_id = id
+	multi = false
+	marked.clear()
+	renaming = false
+	if index>=0 and not id and current().has("group"):
+		groups[current().group].folded = false
+	var rows := Groups.rows(layers,groups,false)
+	list_page = maxi(0,rows.find(-id if id else index))/PER_PAGE
 	message = ""
 	refresh()
+
+
+func select_group(id: int) -> void:
+	select(Groups.members(layers,id).back(),id)
+
+
+func multi_mode() -> void:
+	multi = not multi
+	marked.clear()
+	list_page = 0
+	message = ""
+	refresh()
+
+
+func pick(index: int) -> void:
+	if not multi:
+		select(index)
+		return
+	if marked.has(index): marked.erase(index)
+	else: marked.append(index)
+	message = ""
+	refresh()
+
+
+func group_marked() -> void:
+	if marked.size()<2:
+		message = "Выберите хотя бы два слоя"
+		queue_redraw()
+		return
+	begin()
+	var id := Groups.next_id(groups)
+	groups[id] = {"name":"Группа %d" % id,"folded":false,"angle":0,"size":100}
+	for i in marked: layers[i].group = id
+	Groups.prune(layers,groups)
+	commit()
+	select_group(id)
+
+
+func ungroup() -> void:
+	begin()
+	groups.erase(group_id)
+	Groups.prune(layers,groups)
+	commit()
+	select(selected)
+
+
+func fold(id: int) -> void:
+	groups[id].folded = not groups[id].folded
+	select_group(id)
+
+
+func rename_group(value: String) -> void:
+	var title := value.strip_edges().left(20)
+	if title.is_empty(): return
+	begin()
+	groups[group_id].name = title
+	commit()
+	renaming = false
+	refresh()
+
+
+func slot_word(count: int) -> String:
+	if count%100 in [11,12,13,14]: return "мест"
+	if count%10==1: return "место"
+	return "места" if count%10 in [2,3,4] else "мест"
+
+
+func duplicate_group() -> void:
+	var indices := Groups.members(layers,group_id)
+	var missing := layers.size()+indices.size()-Catalog.LIMIT
+	if missing>0:
+		message = "Для копии нужно освободить ещё %d %s" % [missing,slot_word(missing)]
+		queue_redraw()
+		return
+	begin()
+	var id := Groups.next_id(groups)
+	groups[id] = groups[group_id].duplicate()
+	groups[id].name = groups[id].name.left(12)+" · копия"
+	groups[id].folded = false
+	var pivot := Groups.center(layers,group_id,groups[group_id])
+	var offset := Vector2(48 if pivot.x<1800 else -48,18 if pivot.y<620 else -18)
+	for i in indices:
+		var copy: Dictionary = layers[i].duplicate(true)
+		copy.group = id
+		copy.pos += offset
+		layers.append(copy)
+	commit()
+	select_group(id)
 
 
 func add_art(id: String, copy := false) -> void:
@@ -103,6 +215,7 @@ func add_art(id: String, copy := false) -> void:
 func remove(index: int) -> void:
 	begin()
 	layers.remove_at(index)
+	Groups.prune(layers,groups)
 	commit()
 	select(maxi(-1,selected-int(index<selected or selected==layers.size())))
 
@@ -128,6 +241,7 @@ func apply(save: bool) -> void:
 		var cfg := ConfigFile.new()
 		cfg.parse(game.records.encode_to_text())
 		cfg.set_value(game.vehicle.model,"vinyl",layers.duplicate(true))
+		cfg.set_value(game.vehicle.model,"vinyl_groups",groups.duplicate(true))
 		if cfg.save(game.save_path)!=OK:
 			message = "Не удалось сохранить винил"
 			queue_redraw()
@@ -143,7 +257,12 @@ func preview() -> void:
 
 
 func move_by(delta: Vector2) -> void:
-	current().pos = (current().pos+delta).clamp(Vector2.ZERO,Vector2(Catalog.CANVAS))
+	if group_id:
+		var pivot := Groups.center(layers,group_id,groups[group_id])
+		var offset := (pivot+delta).clamp(Vector2.ZERO,Vector2(Catalog.CANVAS))-pivot
+		for i in Groups.members(layers,group_id): layers[i].pos += offset
+	else:
+		current().pos = (current().pos+delta).clamp(Vector2.ZERO,Vector2(Catalog.CANVAS))
 	preview()
 
 
@@ -173,7 +292,7 @@ func body_point(p: Vector2) -> Vector2:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or palette or selected<0: return
+	if not visible or palette or multi or renaming or selected<0: return
 	if event is InputEventMouse and event.device==InputEvent.DEVICE_ID_EMULATION: return
 	var touch := event is InputEventScreenTouch or event is InputEventScreenDrag
 	if not touch and not event is InputEventMouse: return
@@ -197,7 +316,8 @@ func _input(event: InputEvent) -> void:
 
 func change(key: String, value: float) -> void:
 	begin()
-	current()[key] = int(value)
+	target_item()[key] = int(value)
+	if group_id: Groups.transform(layers,group_id,groups[group_id],before)
 	preview()
 
 
@@ -282,7 +402,7 @@ func slider(key: String, x: int, y: int, w: int, lo: int, hi: int) -> HSlider:
 	bar.min_value = lo
 	bar.max_value = hi
 	bar.step = 1
-	bar.value = current()[key]
+	bar.value = target_item()[key]
 	bar.scrollable = false
 	bar.focus_mode = Control.FOCUS_NONE
 	bar.add_theme_icon_override("grabber",preload("res://vinyl/knob.svg"))
@@ -319,33 +439,72 @@ func refresh() -> void:
 		button("Сохранить",Rect2(1090,9,174,48),apply.bind(true),true)
 		button("Слои: %d / 100  %s" % [layers.size(),"‹" if collapsed else "›"],Rect2(683,9,235,48),func(): collapsed = not collapsed; refresh())
 		if not collapsed: layer_controls()
-		if selected>=0: transform_controls()
+		if selected>=0 and not multi: transform_controls()
 		catalog_controls()
 	preview()
 
 
 func layer_controls() -> void:
+	if layers.is_empty(): return
+	var rows := Groups.rows(layers,groups,multi)
+	list_page = clampi(list_page,0,(rows.size()-1)/PER_PAGE)
+	button("‹",Rect2(914,75,52,47),func(): list_page -= 1; refresh(),false,30)
+	button("›",Rect2(1213,75,52,47),func(): list_page += 1; refresh(),false,30)
+	button("Готово" if multi else "Выбрать несколько",Rect2(974,75,231,47),multi_mode,multi,19)
 	for j in PER_PAGE:
-		var i := layers.size()-1-list_page*PER_PAGE-j
-		if i<0: break
+		var row := list_page*PER_PAGE+j
+		if row>=rows.size(): break
+		var i: int = rows[row]
+		var y := 130+j*54
+		if i<0:
+			var group: Dictionary = groups[-i]
+			var title: String = group.name.left(16)+"   ·   "+str(Groups.members(layers,-i).size())
+			button("›" if group.folded else "⌄",Rect2(914,y,52,49),fold.bind(-i),false,26)
+			var header := button(title,Rect2(973,y,292,49),select_group.bind(-i),group_id==-i,19)
+			header.clip_text = true
+			header.tooltip_text = group.name
+			continue
 		var item: Dictionary = layers[i]
-		var y := 79+j*59
+		var indent := 22 if item.has("group") and not multi else 0
 		var title := "%02d    %s" % [i+1, "Скрыт" if not item.visible else "#"+item.color.to_html(false).to_upper()]
-		var btn := button(title,Rect2(914,y,284,53),select.bind(i),i==selected,18)
+		var active := marked.has(i) if multi else (not group_id and i==selected)
+		var btn := button(title,Rect2(914+indent,y,284-indent,49),pick.bind(i),active,18)
 		btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		btn.text += "    "
-		thumb(btn,item.id,item.color,Rect2(13,7,82,39))
-		var trash := button("",Rect2(1205,y,60,53),remove.bind(i))
-		trash.icon = preload("res://vinyl/trash.svg")
-		trash.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		trash.tooltip_text = "Удалить слой"
-	if not layers.is_empty():
-		button("‹",Rect2(914,318,90,44),func(): list_page = maxi(0,list_page-1); refresh(),false,30)
-		button("›",Rect2(1175,318,90,44),func(): list_page = mini((layers.size()-1)/PER_PAGE,list_page+1); refresh(),false,30)
-		button("Выше",Rect2(914,373,171,50),shift.bind(1))
-		button("Ниже",Rect2(1094,373,171,50),shift.bind(-1))
-		button("Дубликат",Rect2(914,431,171,50),add_art.bind("",true))
-		button("Показать" if not current().visible else "Скрыть",Rect2(1094,431,171,50),toggle.bind("visible"))
+		thumb(btn,item.id,item.color,Rect2(9,6,74,37))
+		if multi:
+			button("✓" if active else "+",Rect2(1205,y,60,49),pick.bind(i),active,23)
+		else:
+			var trash := button("",Rect2(1205,y,60,49),remove.bind(i))
+			trash.icon = preload("res://vinyl/trash.svg")
+			trash.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			trash.tooltip_text = "Удалить слой"
+	if multi:
+		button("Сгруппировать",Rect2(914,388,351,62),group_marked,true)
+		button("Отмена выбора",Rect2(914,462,351,60),multi_mode)
+	elif group_id:
+		if renaming:
+			var field := LineEdit.new()
+			field.position = Vector2(914,389)
+			field.size = Vector2(351,60)
+			field.max_length = 20
+			field.text = groups[group_id].name
+			field.add_theme_font_size_override("font_size",22)
+			field.text_submitted.connect(rename_group)
+			add_child(field)
+			field.grab_focus()
+			field.select_all()
+			button("Готово",Rect2(914,466,171,56),func(): rename_group(field.text),true)
+			button("Закрыть",Rect2(1094,466,171,56),func(): renaming = false; refresh())
+		else:
+			button("Дублировать группу",Rect2(914,377,351,51),duplicate_group,true)
+			button("Переименовать",Rect2(914,434,351,49),func(): renaming = true; refresh())
+			button("Разъединить",Rect2(914,490,351,49),ungroup)
+	else:
+		button("Выше",Rect2(914,377,171,49),shift.bind(1))
+		button("Ниже",Rect2(1094,377,171,49),shift.bind(-1))
+		button("Дубликат",Rect2(914,433,171,49),add_art.bind("",true))
+		button("Показать" if not current().visible else "Скрыть",Rect2(1094,433,171,49),toggle.bind("visible"))
 		button("Отразить",Rect2(914,489,171,50),toggle.bind("flip"),current().flip)
 		button("Цвет",Rect2(1094,489,171,50),open_color,true)
 
@@ -362,7 +521,7 @@ func transform_controls() -> void:
 		button("+",Rect2(x+238,479,54,51),nudge.bind(key,1),false,29)
 	angle_slider = slider("angle",350,480,172,-180,180)
 	size_slider = slider("size",652,480,172,5,600)
-	if collapsed: button("Цвет",Rect2(966,462,224,62),func(): collapsed = false; open_color(),true)
+	if collapsed and not group_id: button("Цвет",Rect2(966,462,224,62),func(): collapsed = false; open_color(),true)
 
 
 func category_page(group: int, offset: int) -> void:
@@ -453,10 +612,16 @@ func draw_palette() -> void:
 	label("Цвет выбранного слоя",450,642,20,MUTED)
 
 
-func outline() -> void:
-	var item := current()
+func outline(index: int) -> void:
+	var item: Dictionary = layers[index]
 	var half := Catalog.texture(item.id).get_size()*0.5
 	var pose: Transform2D = game.vehicle.get_node("Body").global_transform*Catalog.transform(item)
+	if group_id and not multi:
+		var angle := deg_to_rad(groups[group_id].angle)
+		var bounds := Groups.bounds(layers,group_id,angle)
+		half = bounds.size/2
+		pose = game.vehicle.get_node("Body").global_transform*Transform2D(angle,bounds.get_center().rotated(angle))
+		draw_rect_outline(pose,half)
 	# A long stripe can have all four corners outside the booth.
 	if half.x*pose.x.length()>grab_area.size.x*0.4 or half.y*pose.y.length()>150:
 		draw_circle(pose.origin,8,DARK,false,4,true)
@@ -471,8 +636,17 @@ func outline() -> void:
 		draw_polyline([p-9*dx,p,p-9*dy],GOLD,3,true)
 
 
+func draw_rect_outline(pose: Transform2D, half: Vector2) -> void:
+	var corners := PackedVector2Array()
+	for sign_pair in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1),Vector2(-1,-1)]:
+		corners.append(pose*(sign_pair*half))
+	draw_polyline(corners,Color(GOLD,0.7),1.5,true)
+
+
 func _draw() -> void:
-	if selected>=0: outline()
+	if multi:
+		for i in marked: outline(i)
+	elif selected>=0: outline(selected)
 	draw_rect(Rect2(0,0,1280,66),DARK)
 	draw_rect(Rect2(0,434,1280,286),DARK)
 	draw_line(Vector2(0,434),Vector2(1280,434),GOLD,2)
@@ -482,15 +656,19 @@ func _draw() -> void:
 	label(game.Fleet.CARS[game.vehicle.model].title,237,42,22)
 	if palette:
 		draw_palette()
+	elif multi:
+		label("Выбрано слоёв: %d" % marked.size(),preview_width/2,498,25,GOLD)
 	elif selected>=0:
 		label("Сдвиг  ·  1 пикс.",143,458,17,MUTED)
-		label("Угол   %d°" % current().angle,435,466,21)
-		label("Размер   %d%%" % current().size,737,466,21)
-		if not collapsed:
-			label("%d / %d" % [list_page+1,ceili(layers.size()/4.0)],1090,348,19,MUTED)
+		label("Угол   %d°" % target_item().angle,435,466,21)
+		label("Размер   %d%%" % roundi(target_item().size),737,466,21)
+
 	else:
 		label("Выберите рисунок в каталоге",preview_width/2,498,25)
 		if not collapsed: label("Нет слоёв",1090,296,22,MUTED)
+	if not palette and not collapsed and selected>=0:
+		var pages := ceili(Groups.rows(layers,groups,multi).size()/float(PER_PAGE))
+		label("%d / %d" % [list_page+1,pages],1090,367,17,MUTED)
 	if not message.is_empty():
 		draw_rect(Rect2(125,77,650,47),DARK)
 		label(message,450,108,21,GOLD)
