@@ -34,10 +34,12 @@ func run() -> void:
 	AudioServer.add_bus_effect(0, capture_bus)
 	await create_timer(0.35).timeout
 	game.sound.played.connect(func(cue): cues.append(cue))
+	press("Внешний тюнинг")
 	press("Обвес")
 	await measure("click", 0.5)
 	press("Снять", "front")
 	await measure("part", 0.4)
+	press("Назад")
 	press("Назад")
 	press("На трассу  ›")
 	press("Старт")

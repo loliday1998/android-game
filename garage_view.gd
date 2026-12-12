@@ -22,6 +22,8 @@ static func draw(g) -> void:
 	var heading := ""
 	var bottom := 604
 	match g.screen:
+		g.Screen.EXTERIOR:
+			heading = "Внешний тюнинг"
 		g.Screen.TUNING:
 			bg = KIT
 			heading = "Обвес"
@@ -35,7 +37,7 @@ static func draw(g) -> void:
 			heading = "Покраска"
 			bottom = 586
 	# Keep the rear edge of the floor behind the tyres.
-	g.draw_texture_rect(bg,Rect2(0,0,1280,655 if home else 615),false)
+	g.draw_texture_rect(bg,Rect2(0,0,1280,655 if bg == NIGHT else 615),false)
 	if g.screen == g.Screen.TUNING:
 		g.draw_rect(Rect2(0,0,1280,600),Color(0.06,0.02,0.08,0.3))
 	if g.screen == g.Screen.SUSPENSION:
@@ -50,12 +52,12 @@ static func draw(g) -> void:
 		g.draw_line(Vector2(97,12),Vector2(97,50),SEPARATOR,2)
 		title(g,"ВАЗ-21099",230,43,31)
 		g.draw_polyline([Vector2(339,61),Vector2(447,61),Vector2(471,66),Vector2(809,66),Vector2(833,61),Vector2(960,61)],GOLD,2,true)
-		title(g,heading,640,45,38,GOLD)
+		title(g,heading,640,45,32 if g.screen == g.Screen.EXTERIOR else 38,GOLD)
 	g.draw_rect(Rect2(0,bottom,1280,720-bottom),DARK)
 	g.draw_rect(Rect2(0,bottom,1280,36),Color("202023"))
 	g.draw_line(Vector2(0,bottom),Vector2(1280,bottom),SEPARATOR,2)
-	if home:
-		for x in [303,608]:
+	if g.screen == g.Screen.EXTERIOR:
+		for x in [423,846]:
 			g.draw_line(Vector2(x,626),Vector2(x,696),SEPARATOR,1)
 	if g.screen == g.Screen.SUSPENSION:
 		for i in range(2):

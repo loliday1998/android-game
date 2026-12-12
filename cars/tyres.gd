@@ -1,0 +1,31 @@
+extends RefCounted
+
+const INITIAL_BALANCE := 5000
+const SETS := {
+	"stock": {"title": "Штатные", "price": 0, "grip": 1.0, "image": preload("res://assets/garage/tyre-0.webp")},
+	"sport": {"title": "Спортивные", "price": 3000, "grip": 1.10, "image": preload("res://assets/garage/tyre-1.webp")},
+}
+
+
+static func balance(cfg: ConfigFile) -> int:
+	return cfg.get_value("wallet", "rubles", INITIAL_BALANCE)
+
+
+static func owned(cfg: ConfigFile, id: String) -> bool:
+	return id == "stock" or cfg.get_value("tyres", id, false)
+
+
+static func installed(cfg: ConfigFile) -> String:
+	var id: String = cfg.get_value("vaz_21099", "tyres", "stock")
+	return id if SETS.has(id) and owned(cfg, id) else "stock"
+
+
+static func purchase(cfg: ConfigFile, id: String) -> String:
+	if owned(cfg, id):
+		return ""
+	var price: int = SETS[id].price
+	if balance(cfg) < price:
+		return "Не хватает денег"
+	cfg.set_value("wallet", "rubles", balance(cfg) - price)
+	cfg.set_value("tyres", id, true)
+	return ""

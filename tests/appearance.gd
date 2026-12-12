@@ -17,6 +17,7 @@ func run() -> void:
 	reopen()
 	assert(game.vehicle.heights == {"front": 0, "rear": 0})
 	for stock in [true, false]:
+		press("Внешний тюнинг")
 		press("Обвес")
 		if not stock:
 			press("Снять", "front")
@@ -43,6 +44,7 @@ func run() -> void:
 			assert(game.vehicle.heights == {"front": pair[0], "rear": pair[1]})
 			await capture("road" + key)
 			press("В гараж")
+			press("Внешний тюнинг")
 			press("Посадка")
 		press("Сбросить")
 		reopen()

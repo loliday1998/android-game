@@ -1,6 +1,9 @@
 extends Button
 
+const DARK_CARD := Color("17181b")
 const AMBER := Color("ffb034")
+var preview: Texture2D
+var status := ""
 var kind: String
 var active: bool
 var tint: Color
@@ -12,9 +15,9 @@ func _ready() -> void:
 	face.variation_embolden = 0.6
 	focus_mode = FOCUS_NONE
 	# Keep native Button input and accessibility, draw our own face.
-	for state in ["normal", "hover", "pressed"]:
+	for state in ["normal", "hover", "pressed", "disabled"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	for key in ["font_color", "font_hover_color", "font_pressed_color"]:
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
 		add_theme_color_override(key, Color.TRANSPARENT)
 
 
@@ -42,6 +45,32 @@ func _draw() -> void:
 	var y := size.y/2 + 9
 	var x := 0.0
 	match kind:
+		"tyre":
+			plate(Rect2(Vector2.ZERO,size),Color("2c2d30"),DARK_CARD,AMBER if hot else Color("48484c"),hot)
+			var dims := preview.get_size() * (105.0 / preview.get_height())
+			draw_texture_rect(preview,Rect2(Vector2(81,60)-dims/2,dims),false)
+			draw_string(face,Vector2(157,52),text,HORIZONTAL_ALIGNMENT_LEFT,270,28,Color.WHITE)
+			draw_string(face,Vector2(157,88),status,HORIZONTAL_ALIGNMENT_LEFT,270,21,c)
+			return
+		"nav":
+			plate(Rect2(Vector2.ZERO,size),Color("343539"),DARK_CARD,AMBER if hot else Color("5a595b"),false)
+			x = 23
+			var p := Vector2(51,41)
+			if text=="Тюнинг":
+				for i in range(3):
+					var a := p + Vector2(-16,i*12-12)
+					draw_line(a,a+Vector2(32,0),AMBER,3,true)
+					draw_circle(a+Vector2(9 if i!=1 else 24,0),5,AMBER)
+			else:
+				draw_polyline([p+Vector2(-24,7),p+Vector2(-22,-1),p+Vector2(-15,-3),p+Vector2(-6,-12),p+Vector2(7,-12),p+Vector2(15,-3),p+Vector2(24,1),p+Vector2(24,7),p+Vector2(-24,7)],AMBER,3,true)
+				for i in [-14,14]: draw_circle(p+Vector2(i,8),5,AMBER)
+		"action":
+			font_size = 24
+			if disabled:
+				plate(Rect2(Vector2.ZERO,size),Color("323439"),DARK_CARD,Color("54575b"),false)
+			else:
+				plate(Rect2(Vector2.ZERO,size),Color("ffbc45"),Color("e98308"),Color("ffcc67"),button_pressed)
+				c = Color("171410")
 		"swatch":
 			var r := Rect2(7, 5, size.x-14, 58)
 			plate(r, tint.lightened(0.3), tint.darkened(0.4), AMBER if hot else Color("989693"), hot)

@@ -17,6 +17,7 @@ func run() -> void:
 		assert(image.get_pixelv(point).a < 0.02)
 	for point in [Vector2i(955,185),Vector2i(1020,211),Vector2i(526,242)]:
 		assert(image.get_pixelv(point).a > 0.98)
+	press("Внешний тюнинг")
 	press("Обвес")
 	press("Спортивный","front")
 	await snapshot("garage-kit")
@@ -29,8 +30,10 @@ func run() -> void:
 	press("Покраска")
 	await snapshot("garage-paint")
 	press("Назад")
+	press("Назад")
 	assert(body == game.vehicle.get_node("Body"))
 	await snapshot("garage-home")
+	press("Внешний тюнинг")
 	press("Покраска")
 	for index in range(6):
 		press(game.COLORS[index])
@@ -40,6 +43,7 @@ func run() -> void:
 	press("Снять","rear")
 	press("Порог")
 	press("Спортивная")
+	press("Назад")
 	press("Назад")
 	for restart in [false,true]:
 		if restart:

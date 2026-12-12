@@ -58,6 +58,7 @@ func run() -> void:
 	for combination in [[true,true], [false,true], [true,false], [false,false], [true,true]]:
 		var front: bool = combination[0]
 		var rear: bool = combination[1]
+		press("Внешний тюнинг")
 		press("Обвес")
 		press("Штатный" if front else "Снять", "front")
 		press("Штатный" if rear else "Снять", "rear")

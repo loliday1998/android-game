@@ -9,6 +9,7 @@ const AXLE_MASS := Car.AXLE_INERTIA / (RADIUS * RADIUS)
 const ROAD_MASS := MASS + AXLE_MASS # Rear wheels always roll with the road.
 const RPM_PER_RAD := 60.0 / TAU
 
+var tyre_grip := 1.0
 var engine := Engines.specs(Engines.STOCK)
 var engine_id := Engines.STOCK:
 	set(value):
@@ -58,7 +59,7 @@ func rev(dt: float, gas: bool) -> void:
 func _front_limit(resistance: float) -> float:
 	# Solve F = mu * (static front load - M * acceleration * h / wheelbase)
 	# with acceleration = (F - resistance) / ROAD_MASS.
-	var mu := lerpf(Car.GRIP, Car.SLIDING_GRIP, smoothstep(0, 2.0, slip_speed))
+	var mu := tyre_grip * lerpf(Car.GRIP, Car.SLIDING_GRIP, smoothstep(0, 2.0, slip_speed))
 	var transfer := MASS / ROAD_MASS * Car.CG_HEIGHT / Car.WHEELBASE
 	return mu * (MASS * GRAVITY * Car.FRONT_WEIGHT + transfer * resistance) / (1.0 + mu * transfer)
 
