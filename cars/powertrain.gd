@@ -14,6 +14,7 @@ var gear := 1
 var harmonic := 0.0
 var lambda_target := 0.90
 var lambda_actual := 0.90
+var heat_limited := false
 var coolant := 85.0
 var timing_error := 0.0
 var hardware := {}
@@ -131,6 +132,7 @@ func free_rev(dt: float, rpm: float, speed := 0.0) -> void:
 
 
 func step(engine: Dictionary, rpm: float, loaded: bool, dt: float, speed := 0.0) -> float:
+	heat_limited = false
 	warning = ""
 	var stock := Engines.torque(engine,rpm)
 	var cam: float = hardware.cam.phase*(smoothstep(2300,6000,rpm)*2-1)
@@ -172,6 +174,7 @@ func step(engine: Dictionary, rpm: float, loaded: bool, dt: float, speed := 0.0)
 		warning = "Превышение оборотов"
 		nm *= clampf(1-(rpm-setup.ceiling)/300,0,1)
 	if coolant>105:
+		heat_limited = true
 		warning = "Перегрев  %.0f °C" % coolant
 		nm *= clampf(1-(coolant-105)*0.012,0.55,1)
 	if nm>hardware.box.nm: warning = "Предел момента КПП"

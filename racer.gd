@@ -34,6 +34,16 @@ var meters := 0.0
 var finish := -1.0
 var reaction := -1.0
 var split := -1.0
+# Contact force (N) after tyre saturation. Integrate on physics substeps,
+# not the decimated telemetry samples or the display refresh.
+var contact_n := 0.0
+var launch_impulse := 0.0
+var launch_spin := 0.0
+var cut_seconds := 0.0
+var peak_boost := 0.0
+var peak_clutch := 0.0
+var peak_temperature := -INF
+var protected_seconds := 0.0
 var zones := []
 var clutch_slip := 0.0
 var shift_delay := 0.0
@@ -164,6 +174,8 @@ func advance(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 
 func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 	var ratio: float = motor.ratio(gear) / RADIUS
+	if gas and reaction < 0:
+		reaction = elapsed
 	var axle := _driveline(dt, gas, ratio, elapsed)
 	var drive := axle.x
 	var wheel_mass := axle.y
@@ -175,6 +187,7 @@ func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 	var required := (drive + wheel_mass * free_accel) / (1.0 + wheel_mass / road_mass)
 	var separate: bool = road_grip.x!=road_grip.y and motor.setup.ids.diff!="spool"
 	var contact := split_contact(dt,drive,wheel_mass,resistance) if separate else minf(required,_drive_limit(resistance,(road_grip.x+road_grip.y)*0.5))
+	contact_n = contact
 	var acceleration := (contact - resistance) / road_mass
 	var next_speed := maxf(0, speed + acceleration * dt)
 	var next_slip := 0.0
@@ -183,8 +196,10 @@ func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 	elif contact < required:
 		next_slip = maxf(0, slip_speed + ((drive - contact) / wheel_mass - acceleration) * dt)
 	var travel := (speed + next_speed) * 0.5 * dt
-	if gas and reaction < 0:
-		reaction = elapsed
+	if split < 0 and reaction >= 0:
+		var portion := minf(1.0,(18.3-meters)/travel) if travel>0 else 1.0
+		launch_impulse += contact*dt*portion
+		launch_spin += lerpf(slip_speed,next_slip,portion*0.5)*dt*portion
 	if split < 0 and meters+travel >= 18.3:
 		split = elapsed + dt*(18.3-meters)/travel
 	var fraction := 1.0
@@ -196,6 +211,10 @@ func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 		meters += travel
 	# Only powered limiter contact while racing, clipped to the finish crossing.
 	cut_streak = cut_streak + dt * fraction if limiting else 0.0
+	if limiting: cut_seconds += dt*fraction
+	if motor.heat_limited: protected_seconds += dt*fraction
+	peak_boost = maxf(peak_boost,motor.boost)
+	peak_temperature = maxf(peak_temperature,motor.coolant)
 	longest_cut = maxf(longest_cut, cut_streak)
 	speed = lerpf(speed, next_speed, fraction)
 	var old_slip := slip_speed
@@ -205,6 +224,7 @@ func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 	spin_meters += (old_slip + slip_speed) * 0.5 * dt * fraction
 	rpm = minf(rpm, engine.limit)
 	clutch_slip = maxf(0,rpm-shaft_rpm(gear)) if gas and shift_delay==0 else 0.0
+	peak_clutch = maxf(peak_clutch,clutch_slip)
 
 
 # Returns tangential driving force (N) and effective driven rotating mass (kg).

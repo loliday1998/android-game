@@ -2,6 +2,10 @@ extends RefCounted
 
 var rows := []
 var shifts := []
+var changes := []
+var waiting := false
+var previous_rpm := 0.0
+var previous_meters := 0.0
 const SERIES := ["Обороты · об/мин","Передача","Наддув · бар","Л / П · м/с","Сцепление · об/мин"]
 const COLORS := [Color("ffb446"),Color("eaefff"),Color("ce9dff"),Color("54daec"),Color("ff836d")]
 
@@ -9,13 +13,23 @@ const COLORS := [Color("ffb446"),Color("eaefff"),Color("ce9dff"),Color("54daec")
 func clear() -> void:
 	rows.clear()
 	shifts.clear()
+	changes.clear()
+	waiting = false
 
 
 func record(r, time: float) -> void:
-	if not rows.is_empty():
-		if rows.back()[2] != r.gear: shifts.append(time)
-		elif time-rows.back()[0]<0.048 and r.finish<0: return
-	rows.append([time,r.rpm,r.gear,r.motor.boost,r.side_slip.x,r.clutch_slip,r.side_slip.y])
+	var changed: bool = not rows.is_empty() and rows.back()[2]!=r.gear
+	if changed:
+		shifts.append(time)
+		changes.append([rows.back()[2],r.gear,previous_rpm,0.0,previous_meters])
+		waiting = true
+	if waiting and r.shift_delay<=0:
+		changes.back()[3] = r.rpm
+		waiting = false
+	previous_rpm = r.rpm
+	previous_meters = r.meters
+	if not changed and not rows.is_empty() and time-rows.back()[0]<0.048 and r.finish<0: return
+	rows.append([time,r.rpm,r.gear,r.motor.boost,r.side_slip.x,r.clutch_slip,r.side_slip.y,r.contact_n])
 
 
 func draw(g) -> void:

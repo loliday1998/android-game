@@ -34,6 +34,9 @@ func cycle(g, step: int) -> void:
 
 
 func controls(g) -> void:
+	var basis: Dictionary = g.review.saved(g,g.selected)
+	if not basis.is_empty():
+		g.control("Основа   •   "+basis.ai.name,Rect2(995,165,250,62),"choice",g.review.repeat_run.bind(g,basis))
 	g.control("Задания",Rect2(995,89,250,65),"choice",g.show_screen.bind(g.Screen.MISSIONS),not Missions.active(g.records).is_empty())
 	g.control("Назад",Rect2(12,6,95,60),"back",g.show_screen.bind(g.Screen.SELECT))
 	for step in [-1,1]:

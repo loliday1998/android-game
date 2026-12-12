@@ -36,7 +36,9 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := View.GAS
 const UP := View.UP
 const DOWN := View.DOWN
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS, STORY, VINYL, PARKING, MISSIONS }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS, STORY, VINYL, PARKING, MISSIONS, REVIEW, PROBE }
+var probe
+var review := preload("res://run_review.gd").new()
 var parking := preload("res://parking.gd").new()
 var ai := {}
 const Story = preload("res://story.gd")
@@ -109,7 +111,7 @@ func refresh_power() -> void:
 	garage_mass = roundi(setup.chassis.kg)
 
 
-func start() -> void:
+func start(reference := {}) -> void:
 	logbook.clear()
 	last_up = false
 	story.reward = 0
@@ -122,15 +124,21 @@ func start() -> void:
 	var duel := story.mode==Story.Mode.KIRILL
 	if story.mode!=Story.Mode.FREE: player.motor.coolant = story.start_temp
 	parking.begin(self)
+	var opponent := ConfigFile.new()
 	if story.mode!=Story.Mode.SOLO:
-		var opponent := Fleet.stock(Fleet.SEVEN) if duel else parking.config(selected)
+		opponent = Fleet.stock(Fleet.SEVEN) if duel else parking.config(selected)
 		if duel: opponent.set_value(Fleet.SEVEN,"paint",2)
 		ai = {"reaction":0.22,"rev":0.8,"shift":5550} if duel else parking.driver(selected)
+		if not reference.is_empty():
+			opponent = ConfigFile.new()
+			opponent.parse(reference.opponent)
+			ai = reference.ai
 		bot.configure(opponent)
 		rival.configure(opponent)
 		rival.scale = Vector2.ONE*0.18
 		rival.get_node("Body").modulate = Color.WHITE
 		rival.modulate = Color.WHITE if duel else Color("e2e8fa")
+	review.start(self,opponent,reference)
 	elapsed = -3.0
 	save_failed = false
 	show_screen(Screen.RACE)
@@ -381,6 +389,12 @@ func show_screen(next: Screen) -> void:
 			editor.open(self)
 		Screen.STORY:
 			story.controls(self)
+		Screen.PROBE:
+			probe = preload("res://setup_probe.gd").new()
+			probe.plan(review.current)
+			probe.controls(self)
+		Screen.REVIEW:
+			review.controls(self)
 		Screen.LOG:
 			control("К результатам",Rect2(20,12,240,60),"tab",show_screen.bind(Screen.RESULT))
 		Screen.CAL:
@@ -392,6 +406,7 @@ func show_screen(next: Screen) -> void:
 			button("Назад", Rect2(490, 547, 300, 78), garage)
 		Screen.GARAGE_VIEW:
 			refresh_power()
+			review.garage(self)
 			control("Сюжет",Rect2(292,4,210,53),"tab",story.enter.bind(self))
 			control("Город",Rect2(535,4,210,53),"reset",show_screen.bind(Screen.CITY))
 			for step in [-1,1]:
@@ -461,8 +476,8 @@ func show_screen(next: Screen) -> void:
 		Screen.RACE:
 			button("В гараж", Rect2(32, 18, 168, 55), garage, false, 23)
 		Screen.RESULT:
-			control("Телеметрия",Rect2(495,604,290,56),"reset",show_screen.bind(Screen.LOG))
 			if story.mode!=Story.Mode.FREE:
+				control("Телеметрия",Rect2(495,604,290,56),"reset",show_screen.bind(Screen.LOG))
 				if story.mode==Story.Mode.SOLO:
 					control("В город",Rect2(196,507,431,78),"action",show_screen.bind(Screen.CITY))
 				else:
@@ -470,6 +485,7 @@ func show_screen(next: Screen) -> void:
 				control("В гараж",Rect2(650,507,431,78),"tab",garage)
 				queue_redraw()
 				return
+			review.result_buttons(self)
 			control("Реванш",Rect2(170,506,272,81),"go",start)
 			control("К соперникам",Rect2(460,506,360,81),"tab",show_screen.bind(Screen.PARKING))
 			control("В гараж",Rect2(838,506,272,81),"tab",garage)
@@ -548,8 +564,11 @@ func _physics_process(dt: float) -> void:
 	if unfinished and player.finish >= 0 and story.mode==Story.Mode.FREE:
 		parking.settle(self)
 	if player.finish >= 0 and (story.mode==Story.Mode.SOLO or bot.finish >= 0):
-		if story.mode!=Story.Mode.FREE: story.finish(self)
-		show_screen(Screen.RESULT)
+		if story.mode!=Story.Mode.FREE:
+			story.finish(self)
+		else:
+			review.finish(self)
+		show_screen(Screen.RESULT if review.basis.is_empty() else Screen.REVIEW)
 
 
 func panel(color: Color) -> StyleBoxFlat:
@@ -565,7 +584,19 @@ func caption(value: String, x: float, y: float, size: int, color := Color.WHITE)
 	draw_string(font, Vector2(x - width / 2, y), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 
+func _process(_dt: float) -> void:
+	if screen==Screen.PROBE and not probe.done:
+		probe.step()
+		queue_redraw()
+
+
 func _draw() -> void:
+	if screen==Screen.PROBE:
+		probe.draw(self)
+		return
+	if screen==Screen.REVIEW:
+		review.draw(self)
+		return
 	if screen==Screen.MISSIONS:
 		parking.Missions.draw(self)
 		return
@@ -624,7 +655,7 @@ func _draw() -> void:
 
 func results() -> void:
 	draw_rect(Rect2(0,412,1280,308),INK.darkened(0.35))
-	draw_style_box(panel(INK), Rect2(120, 55, 1040, 600))
+	draw_style_box(panel(INK), Rect2(120, 55, 1040, 627))
 	if story.mode!=Story.Mode.FREE:
 		story.results(self)
 		return
