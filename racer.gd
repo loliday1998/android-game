@@ -97,6 +97,7 @@ func rev(dt: float, gas: bool) -> void:
 	rpm = move_toward(rpm, minf(target,engine.limit) if gas else engine.idle, dt * engine.rev_rate)
 	limiting = gas and rpm >= engine.limit
 	engine_load = 0.55 if gas else 0.0
+	motor.free_rev(dt,rpm)
 
 
 func _drive_limit(resistance: float, factor := 1.0) -> float:
@@ -216,7 +217,7 @@ func _driveline(dt: float, gas: bool, ratio: float, elapsed: float) -> Vector2:
 	engine_load = 0.0
 	if shift_delay > 0:
 		overload_rpm = 0
-		motor.step(engine,rpm,false,dt)
+		motor.step(engine,rpm,false,dt,speed)
 		# Open clutch, synchronize to the new gear over the interruption.
 		rpm = lerpf(rpm, maxf(engine.idle, coupled), minf(dt / shift_delay, 1.0))
 		shift_delay = 0.0 if shift_delay <= dt + 1e-8 else shift_delay - dt
@@ -232,7 +233,7 @@ func _driveline(dt: float, gas: bool, ratio: float, elapsed: float) -> Vector2:
 		rpm = move_toward(rpm, maxf(coupled, bite), dt * rate) if slipping else coupled
 		if overload_rpm>0: rpm = minf(engine.limit,coupled+overload_rpm)
 		limiting = gas and maxf(coupled,rpm if overload_rpm>0 else coupled) >= engine.limit - (engine.cut_hysteresis if limiting else 0.0)
-		torque = motor.step(engine,rpm,gas and not limiting,dt)
+		torque = motor.step(engine,rpm,gas and not limiting,dt,speed)
 		if limiting: motor.warning = "Отсечка  %d об/мин" % engine.limit
 		engine_load = minf(1,torque / engine.peak_nm)
 		var engage: float = motor.setup.settings.get("engage",0)

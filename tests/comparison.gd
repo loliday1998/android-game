@@ -69,9 +69,12 @@ func _initialize() -> void:
 			temp = 82+(run.temp-82)*exp(-3*0.024)
 		var motor := D.Motor.new(P.snapshot(c))
 		motor.coolant = temp
-		hot.append(motor.step(P.Engines.specs(P.Engines.STOCK),4500,true,D.DT))
-		print("hot nm ",hot.back())
-	assert(hot[1]>hot[0])
+		var torque := motor.step(P.Engines.specs(P.Engines.STOCK),4500,true,D.DT)
+		motor.coolant = 112
+		assert(motor.step(P.Engines.specs(P.Engines.STOCK),4500,true,D.DT)<torque)
+		hot.append(temp)
+		print("hot nm ",torque," coolant ",temp)
+	assert(hot[1]<hot[0] and hot[0]<105)
 	for slot in ["intake","exhaust","muffler","cam","head","piston","rod","bearing","cooler"]:
 		install(c,slot,P.ITEMS[slot].keys()[1])
 	install(c,"turbo","t25")

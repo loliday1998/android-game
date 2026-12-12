@@ -110,7 +110,27 @@ func combustion(engine: Dictionary, rpm: float, nm: float) -> float:
 	return nm*mixture*exp(-0.002*pow(advance-optimum,2)-0.045*knock)
 
 
-func step(engine: Dictionary, rpm: float, loaded: bool, dt: float) -> float:
+# Estimated lumped block + coolant capacity (kJ/K), heat rates in kW.
+# speed is road speed in m/s, independent of driven-wheel slip.
+const CAPACITY := 90.0
+const AMBIENT := 25.0
+
+
+func thermal_step(dt: float, speed: float, heat_kw: float) -> void:
+	var thermostat := smoothstep(82.0,96.0,coolant)
+	var fan := 0.46*smoothstep(91.0,98.0,coolant)
+	var ram := 1.0-exp(-absf(speed)/16.0)
+	var airflow := 0.065+0.935*(ram+fan*(1.0-ram))
+	var conductance: float = 0.023 + hardware.radiator.kw_per_k*thermostat*airflow
+	coolant += (heat_kw - conductance*(coolant-AMBIENT))*dt/CAPACITY
+
+
+func free_rev(dt: float, rpm: float, speed := 0.0) -> void:
+	# Friction and idle combustion without tractive load.
+	thermal_step(dt,speed,1.8+0.0009*maxf(0,rpm-900))
+
+
+func step(engine: Dictionary, rpm: float, loaded: bool, dt: float, speed := 0.0) -> float:
 	warning = ""
 	var stock := Engines.torque(engine,rpm)
 	var cam: float = hardware.cam.phase*(smoothstep(2300,6000,rpm)*2-1)
@@ -133,8 +153,8 @@ func step(engine: Dictionary, rpm: float, loaded: bool, dt: float) -> float:
 		var pressure: float = kit.max_bar * pow(shaft_fraction(),2) if loaded else 0.0
 		var lag: float = kit.fill if loaded else kit.vent
 		boost = lerpf(boost,pressure,1.0-exp(-dt/lag))
-	coolant -= maxf(0,coolant-82)*hardware.radiator.cool*dt
 	if not loaded:
+		free_rev(dt,rpm,speed)
 		inlet = lerpf(inlet,25,1-exp(-dt))
 		return 0
 	var reference: float = Parts.ITEMS.intake.air_std.loss + Parts.ITEMS.exhaust.header_std.loss + Parts.ITEMS.muffler.quiet.loss
@@ -143,7 +163,8 @@ func step(engine: Dictionary, rpm: float, loaded: bool, dt: float) -> float:
 	var nm := combustion(engine,rpm,stock*density*(1.0+reference*flow*flow)/(1.0+intake.loss*q2+back_pressure))
 	var heat := 1.0 + absf(timing_error)*0.018 + absf(lambda_actual-0.90)*1.5 + (0.25 if warning else 0.0)
 	# Base heat on fuel burned before the timing-related loss in shaft work.
-	coolant += dt*nm*exp(0.002*pow(timing_error,2))*rpm*TAU/60000*0.020*heat
+	var kw := nm*exp(0.002*pow(timing_error,2))*rpm*TAU/60000
+	thermal_step(dt,speed,1.8+0.58*kw*heat)
 	if nm>setup.safe:
 		warning = "Предел нагрузки двигателя"
 		nm = setup.safe

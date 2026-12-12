@@ -151,7 +151,7 @@ func details(item: Dictionary) -> Array:
 		"cam": return ["Фаза %d°" % item.duration,"Перенос тяги вверх" if item.phase else "Штатное наполнение"]
 		"head": return ["Коэффициент потерь %.3f" % item.loss]
 		"cooler": return ["Удаление %.0f%% тепла наддува" % (100*item.eff),"Действует с турбиной"]
-		"radiator": return ["Охлаждение %.3f 1/с" % item.cool,"Защита при 105 °C"]
+		"radiator": return ["Теплоотдача %.2f кВт/К" % item.kw_per_k,"Защита при 105 °C"]
 		"clutch": return ["До %d Н·м" % item.nm]
 		"flywheel": return ["%.1f кг   •   %.3f кг·м²" % [item.kg,item.inertia]]
 		"diff":

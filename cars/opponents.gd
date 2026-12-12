@@ -6,12 +6,12 @@ const Parts = preload("res://cars/parts.gd")
 # Reaction in seconds after green, rev-up in seconds before green, shift in rpm.
 const DRIVERS := [
 	{"name":"Илья","car":Fleet.FIRST,"paint":1,"build":"Заводская комплектация",
-		"parts":{},"reaction":1.05,"rev":0.8,"shift":5350,"times":[20.751,32.303,52.460]},
+		"parts":{},"reaction":1.05,"rev":0.8,"shift":5350,"times":[20.751,32.300,52.209]},
 	{"name":"Денис","car":Fleet.SEVEN,"paint":5,"build":"Главная пара 4,44",
-		"parts":{"box":"close"},"final":4.44,"reaction":0.08,"rev":0.35,"shift":5500,"times":[20.432,32.189,52.826]},
+		"parts":{"box":"close"},"final":4.44,"reaction":0.08,"rev":0.35,"shift":5500,"times":[20.432,32.186,52.597]},
 	{"name":"Алина","car":Fleet.FIRST,"paint":4,"build":"Спортивный впуск и выпуск • ГБЦ",
 		"parts":{"intake":"air_flow","exhaust":"header_flow","head":"ported","flywheel":"light"},
-		"reaction":0.12,"rev":0.37,"shift":5900,"times":[18.779,29.783,49.284]}
+		"reaction":0.12,"rev":0.37,"shift":5900,"times":[18.779,29.775,48.903]}
 ]
 
 

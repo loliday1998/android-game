@@ -37,8 +37,8 @@ const ITEMS := {
 		"bypass":{"title":"Без охладителя","price":0,"eff":0.0},
 		"aircool":{"title":"Воздушный","price":210,"eff":0.65}},
 	"radiator":{
-		"rad_std":{"title":"Штатный","price":0,"cool":0.020},
-		"rad_big":{"title":"Двухрядный","price":200,"cool":0.060}},
+		"rad_std":{"title":"Штатный","price":0,"kw_per_k":0.50},
+		"rad_big":{"title":"Двухрядный","price":200,"kw_per_k":0.78}},
 	"clutch":{
 		"organic":{"title":"Органика","price":0,"nm":155},
 		"ceramic":{"title":"Керамика","price":240,"nm":260}},
