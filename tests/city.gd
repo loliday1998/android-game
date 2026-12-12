@@ -115,10 +115,11 @@ func run() -> void:
 	var pull = game.categories["Дино-стенд"].reference
 	assert(pull.setup.engine=="vaz_2103" and pull.peaks[1]==Vector2(3500,105))
 	assert(abs(pull.peaks[0].y/0.89-71)<0.02)
-	press("КПП")
+	press("Разделы")
+	press("КПП и сцепление")
 	press("Купить за 500 ₽")
 	press("Установить")
-	game.categories["КПП"].fields[5].text="4.20"
+	game.categories["КПП и сцепление"].fields[5].text="4.20"
 	press("Применить")
 	reopen()
 	assert(P.Tyres.balance(game.records)==3000 and game.vehicle.classic)

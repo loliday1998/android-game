@@ -4,7 +4,12 @@ const P = preload("res://cars/parts.gd")
 const V = preload("res://garage_view.gd")
 var rows := []
 var message := ""
-var page := 0
+var page := "Мотор"
+
+
+func switch_tab(g, name: String) -> void:
+	page = name
+	g.show_screen(g.Screen.CAL)
 
 
 func add(key: String, title: String, unit: String, low: float, high: float, step: float, value: float) -> void:
@@ -25,12 +30,43 @@ func change(g, row: Array, dir: int) -> void:
 func controls(g) -> void:
 	var s := P.snapshot(g.records)
 	rows.clear()
+	message = ""
 	g.control("Назад",Rect2(15,9,90,62),"back",g.show_screen.bind(g.Screen.TECH))
-	if s.ids.ecu=="pro_ecu":
-		add("limit","Отсечка","об/мин",4500,s.ceiling,100,s.limit)
-	else:
-		message = "Регулировка отсечки требует программируемого ЭБУ"
-	add("lamp","Лампа переключения","об/мин",0,s.limit-100,100,s.lamp)
+	var pages := ["Мотор"]
+	var t: Dictionary = s.settings
+	if s.ids.feed=="carb": pages.append("Карбюратор")
+	elif s.ids.ecu=="pro_ecu":
+		pages.append_array(["Смесь λ","Зажигание"])
+		if s.target>0: pages.append("Наддув")
+	if page not in pages: page = pages[0]
+	for i in pages.size():
+		g.control(pages[i],Rect2(55+i*233,90,225,62),"tab",switch_tab.bind(g,pages[i]),page==pages[i])
+	match page:
+		"Мотор":
+			if s.ids.ecu=="pro_ecu":
+				add("limit","Отсечка","об/мин",4500,s.ceiling,100,s.limit)
+				message = "Предел сборки %d об/мин" % s.ceiling
+			else:
+				message = "Для отсечки и карт нужен впрыск и программируемый ЭБУ"
+			add("lamp","Лампа переключения","об/мин",0,s.limit-100,100,s.lamp)
+		"Карбюратор":
+			add("fuel","Топливный жиклёр","0,01 мм",95,125,1,t.get("fuel",110))
+			add("air","Воздушный жиклёр","0,01 мм",135,175,1,t.get("air",155))
+			if s.ids.spark=="electronic": add("trim","Коррекция угла","°",-8,8,1,t.get("trim",0))
+			else: message = "Для изменения угла установите контроллер зажигания"
+		"Смесь λ","Зажигание":
+			var fuel := page=="Смесь λ"
+			for i in 2:
+				for j in 3:
+					var key := ("mix" if fuel else "angle")+str(i)+str(j)
+					var title := "%d об/мин    •    нагрузка %d%%" % [1500+j*2250,50+i*50]
+					if fuel: add(key,title,"λ",0.76,1.10,0.01,t.get(key,0.90))
+					else: add(key,title,"°",-12,12,1,t.get(key,0))
+			if not fuel: message = "Коррекция к базовому углу до ВМТ"
+		"Наддув":
+			for i in range(1,6):
+				var key: String = s.ids.turbo+"_gear"+str(i)
+				add(key,"Передача %d" % i,"бар",0,P.ITEMS.turbo[s.ids.turbo].max_bar,0.05,t.get(key,s.target))
 	for i in rows.size():
 		var y := 185+79*i
 		for d in [-1,1]:

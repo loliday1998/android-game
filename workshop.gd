@@ -13,9 +13,19 @@ var slot := "turbo"
 var selected := "t15"
 var setup := {}
 var fields := []
+var group := ""
+var options := []
+var conflict := ""
+const GROUPS := {
+	"intake":["intake","exhaust","muffler"],
+	"feed":["feed","spark","ecu","injectors","pump"],
+	"turbo":["turbo"],
+	"box":["box"]
+}
 
 
 func _init(initial := "turbo") -> void:
+	group = initial
 	slot = initial
 	selected = P.ITEMS[slot].keys()[1]
 
@@ -68,62 +78,101 @@ func boost(g, delta: float) -> void:
 	commit(g,next)
 
 
+func compatible_options(key: String) -> Array:
+	return P.ITEMS[key].keys().filter(func(id): return P.fits(setup.car,key,id))
+
+
+func restore(g) -> void:
+	var next := copy_config(g)
+	var car: String = setup.car
+	if slot=="feed":
+		for key in ["ecu","injectors","pump"]:
+			next.set_value(car,key,P.stock_id(car,key))
+	if setup.ids.turbo=="t25" and slot in ["feed","exhaust"]:
+		next.set_value(car,"turbo","na")
+	message = P.change(next,slot,selected,false)
+	commit(g,next)
+
+
 func controls(g) -> void:
 	setup = P.snapshot(g.records)
+	var carb: bool = setup.ids.feed=="carb"
+	var tabs: Array = GROUPS[group].duplicate()
+	if group=="feed":
+		tabs = ["feed","spark"] if carb else ["feed","ecu","injectors","pump"]
+	if slot not in tabs: slot = tabs[0]
+	options = compatible_options(slot)
+	if selected not in options: selected = options.back()
 	var gearbox := slot == "box"
 	var x := 22
-	if not gearbox:
-		for key in ["intake","exhaust","muffler","turbo"]:
-			g.control(P.SLOTS[key],Rect2(x,508,184,68),"tab",choose.bind(g,key,P.ITEMS[key].keys()[1]),slot==key)
-			x += 193
+	if gearbox:
+		ratio_controls(g)
+	else:
+		var columns := mini(4,tabs.size())
+		for i in tabs.size():
+			var key: String = tabs[i]
+			var width := 770.0/columns
+			g.control(P.SLOTS[key],Rect2(21+i%columns*width,450+floori(i/float(columns))*67,width-8,59),
+				"tab",choose.bind(g,key,compatible_options(key).back()),slot==key)
 		if slot == "turbo" and setup.target > 0:
 			g.control("−",Rect2(850,419,74,62),"tab",boost.bind(g,-0.05))
 			g.control("+",Rect2(1163,419,74,62),"tab",boost.bind(g,0.05))
-	else:
-		ratio_controls(g)
-	x = 22
-	for id in P.ITEMS[slot]:
+	for id in options:
 		var label: String = P.ITEMS[slot][id].title
-		var width := 250 if gearbox else 378
-		g.control(label,Rect2(x,397 if gearbox else 603,width,80),"choice",choose.bind(g,slot,id),id==selected)
+		var width := 250.0 if gearbox else 770.0/options.size()-10
+		g.control(label,Rect2(x,397 if gearbox else 603,width,80),"tab",choose.bind(g,slot,id),id==selected)
 		x += width+10
 	var buying := not P.owned(g.records,slot,selected)
 	var action := "Купить за "+Shop.rubles(P.ITEMS[slot][selected].price) if buying else "Установить"
-	if selected == setup.ids[slot]:
-		action = "Установлено"
+	if selected == setup.ids[slot]: action = "Установлено"
 	var rect := Rect2(33,600,488,80) if gearbox else Rect2(845,600,398,80)
-	var btn = g.control(action,rect,"action",transact.bind(g,buying))
-	btn.disabled = selected == setup.ids[slot]
+	var proposed: Dictionary = setup.ids.duplicate()
+	proposed[slot] = selected
+	conflict = P.conflict(proposed)
+	if conflict and not buying and slot in ["feed","exhaust"]:
+		g.control("Вернуть сток и снять",rect,"action",restore.bind(g))
+	else:
+		var btn = g.control(action,rect,"action",transact.bind(g,buying))
+		btn.disabled = selected == setup.ids[slot] or not conflict.is_empty()
+
+
+func details(item: Dictionary) -> Array:
+	match slot:
+		"turbo":
+			if not item.max_bar: return ["Без наддува","Атмосферный коллектор"]
+			return ["Турбоколлектор  •  A/R %.2f" % item.ar,"%.0f–%.0f об/мин  •  до %.2f бар" % [item.onset,item.full,item.max_bar]]
+		"intake": return ["Потери при номинальном потоке","Коэффициент  %.3f" % item.loss]
+		"exhaust": return ["Смена коллектора с турбиной","Атмо  %.3f  /  Турбо  %.3f" % [item.loss,item.turbo_loss]]
+		"muffler": return ["Громкость ×%.2f  ·  %s" % [item.gain,"яркий" if item.harmonic else "мягкий"],"Сопротивление  %.3f" % item.loss]
+		"feed":
+			if selected=="mpi": return ["Дроссель, рампа, форсунки, насос","Регулятор, датчики, проводка, ЭБУ","Целый комплект • мотор прежний"]
+			return ["Топливо до %d кг/ч" % item.flow] if selected=="carb" else ["Распределённый впрыск"]
+		"spark": return ["Коррекция угла ±%d°" % item.trim]
+		"ecu": return ["Предел блока %d об/мин" % item.limit,"Карты λ и угла" if selected=="pro_ecu" else "Заводская программа"]
+		"injectors","pump": return ["Подача до %d кг/ч" % item.flow]
+	return []
 
 
 func draw(g) -> void:
 	if slot == "box":
 		draw_box(g)
 		return
-	frame(g,806,417)
+	frame(g,806,372)
 	g.draw_style_box(g.panel(PANEL),Rect2(820,89,446,613))
 	var item: Dictionary = P.ITEMS[slot][selected]
 	V.title(g,P.Engines.specs(setup.engine).name,144,117,23,GOLD)
 	var status := "Установлено" if selected == setup.ids[slot] else ("В наличии" if P.owned(g.records,slot,selected) else "В продаже")
-	V.title(g,item.title,1043,155,31)
+	V.title(g,item.title,1043,155,28)
 	g.caption("%s   ·   %s" % [status,Shop.rubles(item.price)],1043,199,22,GOLD)
 	g.draw_line(Vector2(850,227),Vector2(1236,227),Color("454750"),2)
-	var detail: Array
-	match slot:
-		"turbo":
-			detail = ["Турбоколлектор в комплекте","Диапазон  0,05 – %.2f бар" % item.max_bar] if item.max_bar else ["Без наддува","Обычный коллектор"]
-			if setup.target > 0:
-				g.caption("Целевой наддув",1043,390,24,SOFT)
-				V.title(g,"%.2f бар" % setup.target,1043,461,30,GOLD)
-		"intake":
-			detail = ["Сопротивление впуска","Коэффициент  %.3f" % item.loss]
-		"exhaust":
-			detail = ["Противодавление выпуска","Атмо  %.3f  /  Турбо  %.3f" % [item.loss,item.turbo_loss]]
-		"muffler":
-			detail = ["Громкость ×%.2f  ·  %s" % [item.gain,"яркий" if item.harmonic else "мягкий"],"Сопротивление  %.3f" % item.loss]
+	var detail := details(item)
+	if slot=="turbo" and setup.target>0:
+		g.caption("Цель установленной турбины",1043,390,22,SOFT)
+		V.title(g,"%.2f бар" % setup.target,1043,461,30,GOLD)
 	for i in detail.size():
-		g.caption(detail[i],1043,280+i*40,24,SOFT)
-	g.caption(message if message else "Сейчас: "+P.ITEMS[slot][setup.ids[slot]].title,1043,556,21,Color.CORAL if message else SOFT)
+		g.caption(detail[i],1043,275+i*39,21,SOFT)
+	var note := conflict if conflict else message
+	g.caption(note if note else "Сейчас: "+P.ITEMS[slot][setup.ids[slot]].title,1043,556,20,Color.CORAL if note else SOFT)
 
 
 func ratio_controls(g) -> void:

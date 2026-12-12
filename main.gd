@@ -8,8 +8,13 @@ const GarageButton = preload("res://garage_button.gd")
 const Tyres = preload("res://cars/tyres.gd")
 # Only registered categories appear in the technical shop.
 const Workshop = preload("res://workshop.gd")
-var categories := {"Двигатель": Workshop.new(), "КПП": Workshop.new("box"),
-	"Шины": preload("res://tyre_shop.gd").new(), "Дино-стенд": preload("res://dyno_view.gd").new()}
+var categories := {
+	"Двигатель": Workshop.new("intake"),
+	"Система питания и ЭБУ": Workshop.new("feed"),
+	"Наддув": Workshop.new("turbo"),
+	"КПП и сцепление": Workshop.new("box"),
+	"Шины": preload("res://tyre_shop.gd").new(),
+	"Дино-стенд": preload("res://dyno_view.gd").new()}
 var garage_ps := 78
 var category := "Шины"
 var kit_slot := "front"
@@ -26,7 +31,7 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := View.GAS
 const UP := View.UP
 const DOWN := View.DOWN
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB }
 
 var sound := preload("res://audio/sound.gd").new()
 var last_up := false
@@ -230,7 +235,7 @@ func update_vehicle() -> void:
 	elif screen == Screen.SUSPENSION:
 		vehicle.modulate = Color("d7e1eb")
 	rival.visible = screen == Screen.RACE
-	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.EXTERIOR, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.TECH, Screen.RACE, Screen.RIMS, Screen.TINT]
+	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.EXTERIOR, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.TECH, Screen.RACE, Screen.RIMS, Screen.TINT, Screen.HUB]
 	if screen == Screen.DEALER:
 		vehicle.visible = not city.selected.is_empty()
 		if vehicle.visible:
@@ -251,9 +256,14 @@ func update_vehicle() -> void:
 		rival.roll(bot.meters, bot.spin_meters)
 		vehicle.roll(player.meters, player.spin_meters)
 	else:
+		if screen == Screen.HUB:
+			vehicle.scale = Vector2.ONE*0.30
+			vehicle.position = Vector2(335,420)-Vector2(1024,723)*0.30
+			vehicle.roll(0)
+			return
 		if screen == Screen.TECH:
 			var layout: Vector3 = {"Шины":Vector3(462,484,0.42),"Двигатель":Vector3(403,420,0.37),
-				"КПП":Vector3(274,322,0.25),"Дино-стенд":Vector3(263,302,0.233)}[category]
+				"КПП и сцепление":Vector3(274,322,0.25),"Дино-стенд":Vector3(263,302,0.233)}.get(category,Vector3(403,420,0.37))
 			vehicle.scale = Vector2.ONE * layout.z
 			vehicle.position = Vector2(layout.x,layout.y) - Vector2(1024,723)*layout.z
 			vehicle.roll(0)
@@ -339,15 +349,19 @@ func show_screen(next: Screen) -> void:
 					"choice",cycle.bind(step)).disabled = owned_cars().size()<2
 			control("Настройки",Rect2(1090,0,180,61),"settings",show_screen.bind(Screen.SETTINGS))
 			control("Внешний тюнинг",Rect2(24,618,420,82),"nav",show_screen.bind(Screen.EXTERIOR))
-			control("Тюнинг",Rect2(465,618,340,82),"nav",open_category.bind(category))
+			control("Тюнинг",Rect2(465,618,340,82),"nav",show_screen.bind(Screen.HUB))
 			control("На трассу  ›",Rect2(827,618,425,82),"go",select)
+		Screen.HUB:
+			control("Назад",Rect2(0,0,96,70),"back",garage)
+			var i := 0
+			for key in categories:
+				control(key,Rect2(695,90+76*i,555,65),"tab",open_category.bind(key))
+				i += 1
 		Screen.TECH:
 			control("Назад",Rect2(0,0,96,70),"back",garage)
-			if categories.size() > 1:
-				var x := 320
-				for key in categories:
-					control(key,Rect2(x,6,171,58),"tab",open_category.bind(key),category==key)
-					x += 178
+			control("Разделы",Rect2(330,7,171,56),"tab",show_screen.bind(Screen.HUB))
+			if category not in ["Шины","Дино-стенд"]:
+				control("Калибровка",Rect2(520,7,210,56),"reset",show_screen.bind(Screen.CAL))
 			categories[category].controls(self)
 		Screen.EXTERIOR:
 			control("Назад",Rect2(0,0,94,62),"back",garage)
@@ -478,6 +492,15 @@ func caption(value: String, x: float, y: float, size: int, color := Color.WHITE)
 
 
 func _draw() -> void:
+	if screen==Screen.HUB:
+		Workshop.frame(self,671,421)
+		var s := Workshop.P.snapshot(records)
+		Garage.title(self,Fleet.CARS[s.car].title,166,135,32,GOLD)
+		caption(Workshop.P.Engines.specs(s.engine).name,502,132,22)
+		caption("На моторе   %d л.с.     •     %d об/мин" % [garage_ps,s.limit],332,547,24,GOLD)
+		caption("Установлено    /    "+Workshop.P.ITEMS.turbo[s.ids.turbo].title,332,592,22)
+		caption("Шины    /    "+Tyres.SETS[s.tyres].title,332,632,22)
+		return
 	if screen == Screen.LOG:
 		logbook.draw(self)
 		return

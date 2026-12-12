@@ -9,6 +9,12 @@ var gear := 4
 var message := ""
 var reference := {}
 var last := {}
+var sensors := false
+
+
+func toggle(g) -> void:
+	sensors = not sensors
+	g.show_screen(g.Screen.TECH)
 
 
 func key(prefix: String) -> String:
@@ -38,7 +44,8 @@ func measure(g, stock: bool) -> void:
 func controls(g) -> void:
 	reference = g.records.get_value(P.Fleet.section(g.records,"dyno"),key("stock"),{})
 	last = g.records.get_value(P.Fleet.section(g.records,"dyno"),key("last"),{})
-	g.control("Настройки ЭБУ",Rect2(124,92,278,54),"tab",g.show_screen.bind(g.Screen.CAL))
+	g.control("Настройки ЭБУ",Rect2(21,92,247,54),"tab",g.show_screen.bind(g.Screen.CAL))
+	g.control("График" if sensors else "Датчики",Rect2(282,92,220,54),"tab",toggle.bind(g))
 	for i in 5:
 		g.control(str(i+1),Rect2(24+i*97,408,89,61),"tab",choose.bind(g,i+1),gear==i+1)
 	g.control("Замер стока",Rect2(23,497,479,72),"choice",measure.bind(g,true))
@@ -66,6 +73,9 @@ func draw(g) -> void:
 		g.caption("1 500 – 6 300 об/мин    •    600 об/мин в секунду",900,519,21,W.SOFT)
 		return
 	var run: Dictionary = last if not last.is_empty() else reference
+	if sensors and run.samples[0].size()>=6:
+		draw_sensors(g,run)
+		return
 	var overlay := not last.is_empty() and not reference.is_empty()
 	var turbo: bool = run.setup.target > 0
 	var label := "Турбо" if turbo else "Атмо"
@@ -86,6 +96,7 @@ func draw(g) -> void:
 
 
 func same_setup(a: Dictionary,b: Dictionary) -> bool:
+	if a.get("settings",{})!=b.settings: return false
 	if a.get("limit",6300)!=b.limit or a.get("lamp",0)!=b.lamp: return false
 	if a.ids != b.ids or a.engine != b.engine or a.tyres != b.tyres or not is_equal_approx(a.target,b.target):
 		return false
@@ -99,7 +110,7 @@ func plot(g, run: Dictionary, overlay: bool, pressure: bool) -> void:
 	var y := 451 if pressure else 205
 	var height := 85 if pressure else (212 if turbo else 331)
 	var ticks := 2 if pressure else 4
-	var maximum := 0.8 if pressure else 200.0
+	var maximum := 1.2 if pressure else 240.0
 	for i in range(ticks+1):
 		var pos := y+height*i/float(ticks)
 		g.draw_line(Vector2(620,pos),Vector2(1220,pos),Color("414650"),1)
@@ -125,9 +136,30 @@ func plot(g, run: Dictionary, overlay: bool, pressure: bool) -> void:
 			var rows: Array = reference.samples if base else run.samples
 			var points := PackedVector2Array()
 			for i in rows.size():
-				points.append(Vector2(620+600.0*i/57,y+height*(1.0-rows[i][series]/maximum)))
+				points.append(Vector2(620+600.0*i/57.0,y+height*(1.0-rows[i][series]/maximum)))
 			if base:
 				for i in range(0,points.size()-1,2):
 					g.draw_line(points[i],points[i+1],Color(COLORS[series],0.65),2,true)
 			else:
 				g.draw_polyline(points,COLORS[series],3,true)
+
+
+func draw_sensors(g,run: Dictionary) -> void:
+	V.title(g,"Датчики  /  %d-я передача" % gear,900,138,28,W.GOLD)
+	var colors := [W.GOLD,W.ICE,Color("d89bff"),Color("fa916e")]
+	var labels := ["Наддув, бар","Цель λ","Факт λ","Впуск, °C"]
+	for j in 4:
+		var y := 171+j*112
+		var points := PackedVector2Array()
+		var peak := 0.0
+		for i in run.samples.size():
+			var v: float = run.samples[i][2+j]
+			peak = maxf(peak,v)
+			var f: float = v/110 if j==3 else (v/1.2 if j==0 else (v-0.6)/1.0)
+			points.append(Vector2(752+492*i/57.0,y+94-90*clampf(f,0,1)))
+		g.draw_rect(Rect2(752,y,492,96),Color("12151b"))
+		g.draw_polyline(points,colors[j],3,true)
+		g.caption(labels[j],646,y+38,21,colors[j])
+		g.caption("Макс. %.2f" % peak,646,y+74,18)
+	for i in 5: g.caption(str(1500+1425*i),752+i*123,638,16,W.SOFT)
+	g.caption("об/мин   •   "+", ".join(run.get("warnings",[])),900,676,19,W.GOLD)

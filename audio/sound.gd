@@ -91,7 +91,7 @@ func begin(player: Racer, bot: Racer) -> void:
 			voice.play()
 			voices.append(voice)
 		var overtone = null
-		if car.motor.muffler.harmonic > 0:
+		if car.motor.harmonic > 0:
 			overtone = channel(layers[1][1],"Engines",0)
 			overtone.play()
 		motors.append({"car": car, "layers": layers, "voices": voices, "rpm": car.rpm,
@@ -141,7 +141,7 @@ func update(dt: float, elapsed: float) -> void:
 		motor.gain = lerpf(motor.gain, power * motor.level * car.motor.muffler.gain, 1.0 - exp(-dt * 20))
 		if motor.overtone:
 			motor.overtone.pitch_scale = motor.rpm * 1.5 / motor.layers[1][0]
-			motor.overtone.volume_linear = motor.gain * car.motor.muffler.harmonic
+			motor.overtone.volume_linear = motor.gain * car.motor.harmonic
 		var mid: float = motor.layers[1][0]
 		var low := 1.0 - smoothstep(motor.layers[0][0], mid, motor.rpm)
 		var high := smoothstep(mid, motor.layers[2][0], motor.rpm)

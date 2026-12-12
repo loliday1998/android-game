@@ -13,6 +13,7 @@ static func pull(setup: Dictionary, gear: int) -> Dictionary:
 	engine.limit = setup.limit
 	motor.gear = gear
 	var samples := []
+	var warnings := []
 	var peaks := [Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
 	var next := FIRST
 	for tick in range(roundi((engine.limit-FIRST)/(RAMP*DT))+1):
@@ -22,13 +23,14 @@ static func pull(setup: Dictionary, gear: int) -> Dictionary:
 			continue
 		var wheel_nm := motor.wheel_torque(nm,gear)
 		var wheel_ps := Motor.ps(wheel_nm,rpm/motor.ratio(gear))
-		var row := [wheel_ps,wheel_nm/(motor.ratio(gear)*Motor.Car.EFFICIENCY),motor.boost]
+		var row := [wheel_ps,wheel_nm/(motor.ratio(gear)*Motor.Car.EFFICIENCY),motor.boost,motor.lambda_target,motor.lambda_actual,motor.inlet]
 		for i in 3:
 			if row[i] > peaks[i].y:
 				peaks[i] = Vector2(rpm,row[i])
+		if motor.warning and not warnings.has(motor.warning): warnings.append(motor.warning)
 		samples.append(row)
 		next += STEP
-	return {"setup":setup.duplicate(true),"gear":gear,"samples":samples,"peaks":peaks}
+	return {"warnings":warnings,"setup":setup.duplicate(true),"gear":gear,"samples":samples,"peaks":peaks}
 
 
 # Full-load sweep followed by a coast with open clutch and a short recovery

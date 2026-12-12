@@ -84,6 +84,9 @@ static func track(g) -> void:
 	if g.player.motor.setup.target > 0:
 		g.draw_style_box(g.panel(Color("12161dec")),Rect2(216,18,181,54))
 		g.caption("%.2f бар" % g.player.motor.boost,306,54,24,AMBER)
+	if g.player.motor.warning:
+		g.draw_style_box(g.panel(Color("15171fee")),Rect2(450,88,380,42))
+		g.caption(g.player.motor.warning,640,117,21,Color.CORAL)
 	g.caption(info, 1108, 52, 21, AMBER)
 
 

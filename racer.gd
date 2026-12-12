@@ -145,6 +145,7 @@ func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 
 # Returns tangential driving force (N) and effective driven rotating mass (kg).
 func _driveline(dt: float, gas: bool, ratio: float) -> Vector2:
+	motor.gear = gear
 	var coupled := shaft_rpm(gear)
 	var wheel_mass := AXLE_MASS
 	var torque := 0.0

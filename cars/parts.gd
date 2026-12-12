@@ -5,9 +5,23 @@ const Fleet = preload("res://cars/fleet.gd")
 const Car = preload("res://cars/stock_21099.gd")
 const Engines = preload("res://cars/engines.gd")
 const Tyres = preload("res://cars/tyres.gd")
-const SLOTS := {"intake":"Впуск", "exhaust":"Выпуск", "muffler":"Глушитель", "turbo":"Турбина", "box":"КПП","ecu":"ЭБУ"}
+const SLOTS := {"intake":"Впуск", "exhaust":"Выпуск", "muffler":"Глушитель", "turbo":"Турбина", "box":"КПП","ecu":"ЭБУ",
+	"feed":"Питание","spark":"Зажигание","injectors":"Форсунки","pump":"Насос"}
 # Each slot's first entry is factory equipment. IDs are permanent save keys.
 const ITEMS := {
+	"feed":{
+		"carb":{"title":"Карбюратор","price":0,"cars":[Fleet.SEVEN],"flow":24},
+		"mpi":{"title":"Впрыск MPI","price":550,"cars":[Fleet.SEVEN],"flow":32},
+		"injection":{"title":"Штатный впрыск","price":0,"cars":[Fleet.FIRST],"flow":32}},
+	"spark":{
+		"distributor":{"title":"Трамблёр","price":0,"trim":0},
+		"electronic":{"title":"Контроллер","price":120,"trim":8}},
+	"injectors":{
+		"jets_std":{"title":"Штатные","price":0,"flow":26},
+		"jets_big":{"title":"Увеличенные","price":190,"flow":48}},
+	"pump":{
+		"pump_std":{"title":"Штатный","price":0,"flow":30},
+		"pump_big":{"title":"Спортивный","price":170,"flow":55}},
 	"ecu":{
 		"base_ecu":{"title":"Заводской","price":0,"limit":6300},
 		"pro_ecu":{"title":"Программируемый","price":300,"limit":7200}},
@@ -23,8 +37,11 @@ const ITEMS := {
 	"turbo": {
 		"na":{"title":"Атмосферный","price":0,"max_bar":0.0},
 		"t15":{"title":"Турбокомплект T15","price":900,"max_bar":0.65,"default_bar":0.45,
-			"inertia":0.000018,"drag":0.000018,"drive_nm":0.50,"rated_rpm":150000.0,
-			"onset":1300.0,"full":3600.0,"fill":0.14,"vent":0.055,"efficiency":0.86,"dump":true}},
+			"ar":0.42,"inertia":0.000018,"drag":0.000018,"drive_nm":0.50,"rated_rpm":150000.0,
+			"onset":1300.0,"full":3600.0,"fill":0.14,"vent":0.055,"efficiency":0.86,"dump":true},
+		"t25":{"title":"Турбина T25","price":1250,"max_bar":1.1,"default_bar":0.75,
+			"ar":0.64,"inertia":0.000032,"drag":0.000016,"drive_nm":0.56,"rated_rpm":145000.0,
+			"onset":2200.0,"full":4700.0,"fill":0.18,"vent":0.05,"efficiency":0.85,"dump":true}},
 	"box": {
 		"five":{"title":"Штатная","price":0,"adjustable":false},
 		"close":{"title":"Регулируемая","price":500,"adjustable":true}}
@@ -43,14 +60,39 @@ static func owned(cfg: ConfigFile, slot: String, id: String) -> bool:
 	return ITEMS[slot].has(id) and (ITEMS[slot][id].price == 0 or cfg.get_value(Fleet.section(cfg,"parts"),id,false))
 
 
+static func fits(car: String, slot: String, id: String) -> bool:
+	return ITEMS.has(slot) and ITEMS[slot].has(id) and car in ITEMS[slot][id].get("cars",FIT.keys())
+
+
+static func stock_id(car: String, slot: String) -> String:
+	for id in ITEMS[slot]:
+		if fits(car,slot,id) and ITEMS[slot][id].price==0: return id
+	return ""
+
+
+static func conflict(ids: Dictionary) -> String:
+	if ids.feed=="carb":
+		if ids.ecu=="pro_ecu" or ids.injectors!="jets_std" or ids.pump!="pump_std":
+			return "Нужен впрыск MPI"
+		if ids.turbo=="t25": return "Для T25 нужен впрыск MPI"
+	if ids.turbo=="t25" and ids.exhaust!="header_flow":
+		return "Для T25 нужен спортивный выпуск"
+	return ""
+
+
 static func installed(cfg: ConfigFile, slot: String) -> String:
 	var id: String = cfg.get_value(Fleet.active(cfg),slot,"")
-	return id if compatible(cfg) and owned(cfg,slot,id) else ITEMS[slot].keys()[0]
+	var car := Fleet.active(cfg)
+	return id if compatible(cfg) and fits(car,slot,id) and owned(cfg,slot,id) else stock_id(car,slot)
 
 
 static func change(cfg: ConfigFile, slot: String, id: String, buy: bool) -> String:
-	if not compatible(cfg) or not ITEMS[slot].has(id):
+	if not compatible(cfg) or not fits(Fleet.active(cfg),slot,id):
 		return "Несовместимая деталь"
+	var ids: Dictionary = snapshot(cfg).ids
+	ids[slot] = id
+	var reason := conflict(ids)
+	if reason: return reason
 	if buy:
 		if owned(cfg,slot,id):
 			return ""
@@ -93,9 +135,12 @@ static func snapshot(cfg: ConfigFile) -> Dictionary:
 	if kit.max_bar > 0:
 		target = clampf(snappedf(cfg.get_value(Fleet.section(cfg,"setup"),ids.turbo,kit.default_bar),0.05),0.05,kit.max_bar)
 	var tune := Fleet.section(cfg,"setup")
-	var programmable: bool = ids.ecu=="pro_ecu"
+	var programmable: bool = ids.ecu=="pro_ecu" and ids.feed!="carb"
+	var settings := {}
+	for key in cfg.get_section_keys(tune) if cfg.has_section(tune) else []:
+		settings[key] = cfg.get_value(tune,key)
 	var ceiling := 6300
 	var limit := clampi(snappedi(cfg.get_value(tune,"limit",6300),100),4500,ceiling) if programmable else 6300
 	var lamp := clampi(cfg.get_value(tune,"lamp",0),0,limit-100)
-	return {"limit":limit,"ceiling":ceiling,"lamp":lamp,"ids":ids,"ratios":ratios,"target":target,"tyres":Tyres.installed(cfg),
+	return {"settings":settings,"limit":limit,"ceiling":ceiling,"lamp":lamp,"ids":ids,"ratios":ratios,"target":target,"tyres":Tyres.installed(cfg),
 		"car":car,"engine":cfg.get_value(car,"engine_id",Fleet.CARS[car].engine)}
