@@ -170,16 +170,16 @@ func select_slot(slot: String) -> void:
 
 
 func kit_controls() -> void:
-	var slots := ["front","rear","skirt"]
-	var titles := ["Передний бампер","Задний бампер","Порог"]
+	var slots := ["front","rear","skirt","front_arch","rear_arch"]
+	var titles := ["Передний бампер","Задний бампер","Порог","Передняя арка","Задняя арка"]
 	var count := slots.size()
 	for i in count:
-		control(titles[i],Rect2(640-161*count+322*i,540,315,60),"tab",select_slot.bind(slots[i]),kit_slot==slots[i])
+		control(titles[i],Rect2(25+248*i,540,238,60),"tab",select_slot.bind(slots[i]),kit_slot==slots[i])
 	var choices := Catalog.options(kit_slot,vehicle.classic)
-	var pitch := 1050.0/choices.size()
+	var pitch := 1230.0/choices.size()
 	for i in range(choices.size()):
 		var part: Dictionary = choices[i]
-		control(part.name,Rect2(122+pitch*i,626,pitch-14,70),"choice",
+		control(part.name,Rect2(30+pitch*i,626,pitch-10,70),"choice",
 			equip.bind(kit_slot,part.id),vehicle.equipped[kit_slot].id==part.id)
 
 

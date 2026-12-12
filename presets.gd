@@ -3,7 +3,7 @@ extends RefCounted
 const P = preload("res://cars/parts.gd")
 const V = preload("res://garage_view.gd")
 const NAMES := ["¼ мили","½ мили","Миля"]
-const EXTERIOR := ["front","rear","skirt","front_mm","rear_mm","paint","rim","tint"]
+const EXTERIOR := ["front","rear","skirt","front_arch","rear_arch","front_mm","rear_mm","paint","rim","tint"]
 var message := ""
 
 

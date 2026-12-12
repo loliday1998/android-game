@@ -10,7 +10,8 @@ var rim := 0
 var darkness := 0
 const PAINT = preload("res://cars/paint.gdshader")
 const FINISHES := [Color("5782ba"), Color("bb1421"), Color("eeeeed"), Color("393c42"), Color("acb0b9"), Color("176349")]
-@onready var mounts := {"front": $FrontBumper, "rear": $RearBumper, "skirt": $SideSkirt}
+@onready var mounts := {"front": $FrontBumper, "rear": $RearBumper, "skirt": $SideSkirt,
+	"front_arch": $FrontFlare, "rear_arch": $RearFlare}
 var equipped := {}
 var heights := {"front": 0, "rear": 0}
 var paint := 0
@@ -53,13 +54,16 @@ func configure(config: ConfigFile) -> void:
 		sprite.material.set_shader_parameter("paint", paint)
 		sprite.material.set_shader_parameter("base", FINISHES[paint])
 	for slot in mounts:
-		var id := str(config.get_value(car, slot, "none" if slot == "skirt" else slot + "_stock"))
+		var id := str(config.get_value(car, slot, "none" if slot not in ["front","rear"] else slot + "_stock"))
 		var part := Catalog.lookup(slot, id, classic)
 		equipped[slot] = part
 		var sprite: Sprite2D = mounts[slot]
 		sprite.visible = part.png != ""
 		sprite.texture = load(part.png) if sprite.visible else null
 		sprite.material = null
+		sprite.flip_h = part.get("flip",false)
+		sprite.region_enabled = part.has("crop")
+		sprite.region_rect = part.get("crop",Rect2())
 		if part.has("mask"):
 			var material_for_part := ShaderMaterial.new()
 			material_for_part.shader = PAINT
@@ -111,4 +115,4 @@ func stance() -> void:
 	$Fenders.transform = pose
 	$Fenders.visible = heights.front < 0 or heights.rear < 0
 	for slot in mounts:
-		mounts[slot].transform = pose.translated_local(equipped[slot].offset)
+		mounts[slot].transform = pose.translated_local(equipped[slot].offset).scaled_local(equipped[slot].get("scale",Vector2.ONE))

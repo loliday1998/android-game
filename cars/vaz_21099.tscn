@@ -42,3 +42,11 @@ centered = false
 
 [node name="Reflections" type="Sprite2D" parent="Body"]
 centered = false
+
+[node name="FrontFlare" type="Sprite2D" parent="."]
+z_index = 2
+centered = false
+
+[node name="RearFlare" type="Sprite2D" parent="."]
+z_index = 2
+centered = false

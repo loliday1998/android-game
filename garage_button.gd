@@ -42,6 +42,7 @@ func _draw() -> void:
 	var c := AMBER if hot else Color("f2efeb")
 	if disabled: c = Color("747478")
 	var font_size := 25
+	if kind == "choice" and size.x < 220: font_size = 21
 	var label := text
 	var y := size.y/2 + 9
 	var x := 0.0
