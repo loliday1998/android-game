@@ -36,7 +36,7 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := View.GAS
 const UP := View.UP
 const DOWN := View.DOWN
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS, STORY, VINYL, PARKING, MISSIONS, REVIEW, PROBE }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS, STORY, VINYL, PARKING, MISSIONS, REVIEW, PROBE, REWARDS }
 var probe
 var review := preload("res://run_review.gd").new()
 var parking := preload("res://parking.gd").new()
@@ -57,6 +57,7 @@ var elapsed := -3.0
 var pedals := {}
 var logbook := preload("res://telemetry.gd").new()
 var calibration := preload("res://calibration.gd").new()
+var progress := preload("res://progress.gd").new()
 var records := ConfigFile.new()
 var save_path := "user://times.cfg"
 var save_failed := false
@@ -372,6 +373,8 @@ func show_screen(next: Screen) -> void:
 	if next in [Screen.GARAGE_VIEW,Screen.CITY,Screen.SELECT] and story.mode!=Story.Mode.FREE:
 		selected = story.old_distance
 		story.mode = Story.Mode.FREE
+	if next==Screen.MISSIONS and screen!=next: progress.tab = 0
+	if next in [Screen.REWARDS,Screen.MISSIONS,Screen.GARAGE_VIEW]: progress.refresh(self)
 	screen = next
 	pedals.clear()
 	update_vehicle()
@@ -407,6 +410,8 @@ func show_screen(next: Screen) -> void:
 		Screen.GARAGE_VIEW:
 			refresh_power()
 			review.garage(self)
+			control("Ежедневная награда", Rect2(24,82,335,63),"choice",
+				show_screen.bind(Screen.REWARDS),progress.available(records,progress.shown_day))
 			control("Сюжет",Rect2(292,4,210,53),"tab",story.enter.bind(self))
 			control("Город",Rect2(535,4,210,53),"reset",show_screen.bind(Screen.CITY))
 			for step in [-1,1]:
@@ -471,6 +476,8 @@ func show_screen(next: Screen) -> void:
 			button("К соперникам", Rect2(625, 502, 290, 82), show_screen.bind(Screen.PARKING), true, 26)
 		Screen.PARKING:
 			parking.controls(self)
+		Screen.REWARDS:
+			parking.Missions.reward_controls(self)
 		Screen.MISSIONS:
 			parking.Missions.controls(self)
 		Screen.RACE:
@@ -584,7 +591,12 @@ func caption(value: String, x: float, y: float, size: int, color := Color.WHITE)
 	draw_string(font, Vector2(x - width / 2, y), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	if screen in [Screen.REWARDS,Screen.MISSIONS,Screen.GARAGE_VIEW]:
+		progress.poll -= dt
+		if progress.poll <= 0:
+			progress.poll = 1.0
+			if progress.today()!=progress.shown_day: show_screen(screen)
 	if screen==Screen.PROBE and not probe.done:
 		probe.step()
 		queue_redraw()
@@ -596,6 +608,9 @@ func _draw() -> void:
 		return
 	if screen==Screen.REVIEW:
 		review.draw(self)
+		return
+	if screen==Screen.REWARDS:
+		parking.Missions.draw_rewards(self)
 		return
 	if screen==Screen.MISSIONS:
 		parking.Missions.draw(self)

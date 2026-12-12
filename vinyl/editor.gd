@@ -242,6 +242,7 @@ func apply(save: bool) -> void:
 		cfg.parse(game.records.encode_to_text())
 		cfg.set_value(game.vehicle.model,"vinyl",layers.duplicate(true))
 		cfg.set_value(game.vehicle.model,"vinyl_groups",groups.duplicate(true))
+		if not layers.is_empty(): game.progress.livery(cfg)
 		if cfg.save(game.save_path)!=OK:
 			message = "Не удалось сохранить винил"
 			queue_redraw()

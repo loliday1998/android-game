@@ -39,6 +39,7 @@ func run() -> void:
 	press("Купить за 1 500 ₽")
 	assert(game.city.message=="Не хватает денег" and game.owned_cars()==[F.FIRST])
 	assert(P.Tyres.balance(game.records)==600)
+	assert(game.progress.count(game.records,"career","seven")==0)
 	cfg.set_value("wallet","rubles",5000)
 	cfg.save(path)
 	reopen()

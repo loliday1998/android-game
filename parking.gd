@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Progress = preload("res://progress.gd")
 const Opp = preload("res://cars/opponents.gd")
 const BG = preload("res://assets/garage/parking.png")
 const Fleet = Opp.Fleet
@@ -90,14 +91,11 @@ func settle(g) -> void:
 	settled = true
 	var won: bool = g.bot.finish<0 or g.player.finish<g.bot.finish
 	reward = Opp.WIN[g.selected][rank] if won else Opp.FINISH[g.selected]
-	var balance := Wallet.balance(g.records)
-	bonus = Missions.complete(g.records,mission,won,g.player.longest_cut)
-	Wallet.credit(g.records,reward+bonus)
-	g.save_failed = g.records.save(g.save_path)!=OK
+	var cfg := Progress.copy(g.records)
+	bonus = Missions.complete(cfg,mission,won,g.player.longest_cut)
+	Wallet.credit(cfg,reward+bonus)
+	g.progress.finish(cfg,g.selected,won)
+	Progress.commit(g,cfg)
 	if g.save_failed:
-		if bonus > 0:
-			g.records.erase_section_key("missions",mission)
-			g.records.set_value("missions","active",mission)
-			bonus = 0
-		g.records.set_value("wallet","rubles",balance)
+		bonus = 0
 		reward = 0

@@ -63,6 +63,8 @@ func run() -> void:
 	press("Кирилл")
 	await drive(0)
 	assert(game.player.finish<game.bot.finish and game.story.reward==0 and game.Tyres.balance(game.records)==1760)
+	assert(game.progress.count(game.records,"daily","finish")==0)
+	assert(game.progress.count(game.records,"career","win")==0)
 	press("В гараж")
 	press("На трассу  ›")
 	press("К соперникам")
