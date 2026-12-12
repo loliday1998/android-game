@@ -98,6 +98,12 @@ func _draw() -> void:
 			else:
 				draw_polyline([p+Vector2(-24,7),p+Vector2(-22,-1),p+Vector2(-15,-3),p+Vector2(-6,-12),p+Vector2(7,-12),p+Vector2(15,-3),p+Vector2(24,1),p+Vector2(24,7),p+Vector2(-24,7)],AMBER,3,true)
 				for i in [-14,14]: draw_circle(p+Vector2(i,8),5,AMBER)
+		"arrow":
+			plate(Rect2(Vector2.ZERO,size),Color("303743"),DARK_CARD,AMBER if hot else Color("5a646e"),hot)
+			var center := size*0.5
+			var step := 1 if text=="‹" else -1
+			draw_polyline([center+Vector2(9*step,-19),center-Vector2(10*step,0),center+Vector2(9*step,19)],AMBER,6,true)
+			return
 		"action":
 			font_size = 24
 			if disabled:

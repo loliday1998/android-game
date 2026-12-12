@@ -36,3 +36,7 @@ static func pay(cfg: ConfigFile, section: String, id: String, price: int) -> Str
 	cfg.set_value("wallet", "rubles", balance(cfg) - price)
 	cfg.set_value(section, id, true)
 	return ""
+
+
+static func credit(cfg: ConfigFile, rubles: int) -> void:
+	cfg.set_value("wallet","rubles",balance(cfg)+rubles)

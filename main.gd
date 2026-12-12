@@ -36,7 +36,9 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := View.GAS
 const UP := View.UP
 const DOWN := View.DOWN
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS, STORY, VINYL }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS, STORY, VINYL, PARKING }
+var parking := preload("res://parking.gd").new()
+var ai := {}
 const Story = preload("res://story.gd")
 var story := Story.new()
 
@@ -95,6 +97,7 @@ func label_for(index: int) -> String:
 
 
 func choose(index: int) -> void:
+	if index!=selected: parking.rank = 0
 	selected = index
 	show_screen(Screen.SELECT)
 
@@ -118,11 +121,17 @@ func start() -> void:
 	bot = Racer.new()
 	var duel := story.mode==Story.Mode.KIRILL
 	if story.mode!=Story.Mode.FREE: player.motor.coolant = story.start_temp
-	var opponent := Fleet.stock(Fleet.SEVEN if duel else Fleet.FIRST)
-	opponent.set_value(Fleet.active(opponent),"paint",2 if duel else 1)
-	if duel: bot.configure(opponent)
-	rival.configure(opponent)
-	rival.get_node("Body").modulate = Color.WHITE if duel else Color(0.47,0.63,0.78)
+	parking.reward = 0
+	parking.settled = false
+	if story.mode!=Story.Mode.SOLO:
+		var opponent := Fleet.stock(Fleet.SEVEN) if duel else parking.config(selected)
+		if duel: opponent.set_value(Fleet.SEVEN,"paint",2)
+		ai = {"reaction":0.22,"rev":0.8,"shift":5550} if duel else parking.driver(selected)
+		bot.configure(opponent)
+		rival.configure(opponent)
+		rival.scale = Vector2.ONE*0.18
+		rival.get_node("Body").modulate = Color.WHITE
+		rival.modulate = Color.WHITE if duel else Color("e2e8fa")
 	elapsed = -3.0
 	save_failed = false
 	show_screen(Screen.RACE)
@@ -260,7 +269,11 @@ func update_vehicle() -> void:
 		vehicle.modulate = Color("e1cee9")
 	elif screen == Screen.SUSPENSION:
 		vehicle.modulate = Color("d7e1eb")
-	rival.visible = screen == Screen.RACE and story.mode!=Story.Mode.SOLO
+	rival.visible = screen == Screen.PARKING or (screen == Screen.RACE and story.mode!=Story.Mode.SOLO)
+	if screen == Screen.PARKING:
+		vehicle.visible = false
+		parking.show_car(self)
+		return
 	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.EXTERIOR, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.TECH, Screen.RACE, Screen.RIMS, Screen.TINT, Screen.HUB, Screen.STORY, Screen.VINYL]
 	if screen == Screen.DEALER:
 		vehicle.visible = not city.selected.is_empty()
@@ -279,7 +292,7 @@ func update_vehicle() -> void:
 			front = 1979 if vehicle.equipped.front.id != "none" else 1954
 		vehicle.position = Vector2(nose - front * vehicle.scale.x, 235)
 		rival.position = Vector2(nose + gap * View.UNIT - (1979 if rival.classic else 2036) * rival.scale.x, 108)
-		rival.roll(bot.meters, bot.spin_meters)
+		rival.roll(bot.meters, bot.visible_spin)
 		vehicle.roll(player.meters, player.visible_spin)
 	else:
 		if screen == Screen.HUB:
@@ -441,7 +454,9 @@ func show_screen(next: Screen) -> void:
 			for i in range(3):
 				button(label_for(i), Rect2(365, 188 + i * 95, 550, 76), choose.bind(i), selected == i)
 			button("Назад", Rect2(365, 502, 240, 82), garage)
-			button("Старт", Rect2(625, 502, 290, 82), start, true)
+			button("К соперникам", Rect2(625, 502, 290, 82), show_screen.bind(Screen.PARKING), true, 26)
+		Screen.PARKING:
+			parking.controls(self)
 		Screen.RACE:
 			button("В гараж", Rect2(32, 18, 168, 55), garage, false, 23)
 		Screen.RESULT:
@@ -454,9 +469,9 @@ func show_screen(next: Screen) -> void:
 				control("В гараж",Rect2(650,507,431,78),"tab",garage)
 				queue_redraw()
 				return
-			button("Повторить", Rect2(170, 506, 272, 86), start, true)
-			button("Сменить дистанцию", Rect2(460, 506, 360, 86), select)
-			button("В гараж", Rect2(838, 506, 272, 86), garage)
+			control("Реванш",Rect2(170,506,272,81),"go",start)
+			control("К соперникам",Rect2(460,506,360,81),"tab",show_screen.bind(Screen.PARKING))
+			control("В гараж",Rect2(838,506,272,81),"tab",garage)
 	queue_redraw()
 
 
@@ -509,18 +524,18 @@ func _physics_process(dt: float) -> void:
 	var gas := not pedals.is_empty()
 	if elapsed < 0:
 		player.rev(dt, gas)
-		if story.mode!=Story.Mode.SOLO: bot.rev(dt, elapsed > -0.8)
+		if story.mode!=Story.Mode.SOLO: bot.rev(dt, elapsed > -ai.rev)
 		elapsed = minf(0, elapsed + dt)
 		if elapsed > -0.000001:
 			elapsed = 0
 		sound.update(dt, elapsed)
 		return
-	if story.mode!=Story.Mode.SOLO and bot.road_rpm(bot.gear) >= 5550:
+	if story.mode!=Story.Mode.SOLO and bot.road_rpm(bot.gear) >= ai.shift:
 		bot.shift(1)
 	var unfinished := player.finish < 0
 	player.advance(dt, elapsed, distance, gas)
 	if player.limiting and unfinished: story.cut_time += dt
-	if story.mode!=Story.Mode.SOLO: bot.advance(dt, elapsed, distance, elapsed >= 0.22)
+	if story.mode!=Story.Mode.SOLO: bot.advance(dt, elapsed, distance, elapsed >= ai.reaction)
 	elapsed += dt
 	if unfinished: logbook.record(player,elapsed)
 	sound.update(dt, elapsed)
@@ -529,7 +544,8 @@ func _physics_process(dt: float) -> void:
 	update_vehicle()
 	if unfinished and player.finish >= 0 and player.finish < best():
 		records.set_value("times", str(selected), player.finish)
-		if story.mode==Story.Mode.FREE: save_failed = records.save(save_path) != OK
+	if unfinished and player.finish >= 0 and story.mode==Story.Mode.FREE:
+		parking.settle(self)
 	if player.finish >= 0 and (story.mode==Story.Mode.SOLO or bot.finish >= 0):
 		if story.mode!=Story.Mode.FREE: story.finish(self)
 		show_screen(Screen.RESULT)
@@ -549,6 +565,9 @@ func caption(value: String, x: float, y: float, size: int, color := Color.WHITE)
 
 
 func _draw() -> void:
+	if screen==Screen.PARKING:
+		parking.draw(self)
+		return
 	if screen==Screen.VINYL:
 		draw_texture_rect(Garage.BOOTH,Rect2(0,0,1280,517),false)
 		return
@@ -605,15 +624,18 @@ func results() -> void:
 	if story.mode!=Story.Mode.FREE:
 		story.results(self)
 		return
-	var title := "Вы победили" if player.finish < bot.finish else "Победил соперник"
-	caption("Ничья" if player.finish == bot.finish else title, 640, 142, 50, GOLD)
-	caption(label_for(selected), 640, 201, 31)
-	caption("Вы", 415, 271, 28, ICE)
-	caption("Соперник", 865, 271, 28, Color.CORAL)
-	caption("%.3f с" % player.finish, 415, 333, 46)
-	caption("%.3f с" % bot.finish, 865, 333, 46)
-	caption("Ваша скорость на финише   %.1f км/ч" % (player.speed * 3.6), 640, 382, 24)
-	caption("Реакция  %.3f с     •     18,3 м  %.3f с" % [player.reaction,player.split],640,424,24)
-	caption("Личный рекорд   %.3f с" % best(), 640, 471, 26, ICE)
+	var title := "Вы победили" if player.finish < bot.finish else "Победа соперника"
+	caption("Ничья" if player.finish == bot.finish else title,640,119,43,GOLD)
+	caption(label_for(selected),640,163,26)
+	caption("Вы",415,218,25,ICE)
+	caption(ai.name+"   ·   "+Fleet.CARS[ai.car].title,865,218,25,Color.CORAL)
+	caption("%.3f с" % player.finish,415,270,42)
+	caption("%.3f с" % bot.finish,865,270,42)
+	caption("Реакция  %.3f с     •     18,3 м  %.3f с     •     %.1f км/ч" % [player.reaction,player.split,player.speed*3.6],640,323,24)
+	caption("Личный рекорд   %.3f с" % best(),640,369,25,ICE)
+	draw_style_box(panel(Color("18283b")),Rect2(170,399,940,83))
 	if save_failed:
-		caption("Не удалось сохранить рекорд", 640, 634, 22, Color.CORAL)
+		caption("Не удалось сохранить результат и выплату",640,451,25,Color.CORAL)
+	else:
+		caption("Награда   +%d ₽" % parking.reward,408,453,31,GOLD)
+		caption("Баланс   %d ₽" % Tyres.balance(records),870,453,29)

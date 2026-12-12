@@ -57,7 +57,8 @@ func run() -> void:
 	await snapshot("sensors")
 	press("Назад")
 	press("На трассу  ›")
-	press("Старт")
+	press("К соперникам")
+	press("Заезд")
 	var snapped := false
 	for i in 2000:
 		if i%100==0: await process_frame

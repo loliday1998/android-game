@@ -67,7 +67,8 @@ func run() -> void:
 	press("Назад")
 	press("Город")
 	press("Трасса")
-	press("Старт")
+	press("К соперникам")
+	press("Заезд")
 	assert(game.player.tyre_grip==1.10)
 	check_drive(false)
 	press("В гараж")
@@ -131,14 +132,16 @@ func run() -> void:
 	assert(P.snapshot(game.records).ratios==P.factory() and not game.records.has_section("dyno"))
 	press("›")
 	press("На трассу  ›")
-	press("Старт")
+	press("К соперникам")
+	press("Заезд")
 	assert(game.player.tyre_grip==1.0 and game.player.motor.ratios[5]==4.2)
 	check_drive(true)
 	press("В гараж")
 	for index in 3:
 		press("На трассу  ›")
 		press(game.label_for(index))
-		press("Старт")
+		press("К соперникам")
+		press("Заезд")
 		game.pedals[0]=true
 		for i in 6000:
 			if i % 120 == 0: await process_frame

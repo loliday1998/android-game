@@ -49,7 +49,8 @@ func run() -> void:
 		if restart:
 			reopen()
 		press("На трассу  ›")
-		press("Старт")
+		press("К соперникам")
+		press("Заезд")
 		check(true,false)
 		assert(game.vehicle.equipped.skirt.id == "skirt_sport")
 		assert(game.vehicle.equipped.front.id == "front_sport")

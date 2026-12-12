@@ -66,7 +66,8 @@ func run() -> void:
 	assert(game.vehicle.paint == 2)
 	await inspect_car("white", "front_sport", "rear_stock", "none")
 	press("На трассу  ›")
-	press("Старт")
+	press("К соперникам")
+	press("Заезд")
 	game.pointer(0, game.GAS.get_center(), true)
 	for i in range(1600):
 		if game.elapsed >= 0 and game.player.gear < 3 and game.player.road_rpm(game.player.gear) >= 4600:

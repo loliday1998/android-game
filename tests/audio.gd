@@ -42,7 +42,8 @@ func run() -> void:
 	press("Назад")
 	press("Назад")
 	press("На трассу  ›")
-	press("Старт")
+	press("К соперникам")
+	press("Заезд")
 	game.set_physics_process(true)
 	assert(game.sound.motors.size() == 2)
 	for layer in game.sound.motors[0].voices:
@@ -73,7 +74,7 @@ func run() -> void:
 	game.bot.meters = game.distance - 0.01
 	await measure("finish", 0.65)
 	assert(cues.count("finish") == 1 and game.sound.motors.is_empty())
-	press("Повторить")
+	press("Реванш")
 	await measure("restart", 0.35)
 	assert(cues.count("count") == 4 and game.sound.motors.size() == 2)
 	press("В гараж")

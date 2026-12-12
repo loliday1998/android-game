@@ -42,7 +42,8 @@ func run() -> void:
 	assert(P.Tyres.balance(game.records)==4150)
 	press("Назад")
 	press("На трассу  ›")
-	press("Старт")
+	press("К соперникам")
+	press("Заезд")
 	assert(game.player.engine.limit==6200)
 	game.pedals[1]=true
 	for i in 2000:

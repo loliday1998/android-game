@@ -7,7 +7,8 @@ func race(factor: float) -> void:
 	press("Назад")
 	assert(game.screen == game.Screen.GARAGE_VIEW)
 	press("На трассу  ›")
-	press("Старт")
+	press("К соперникам")
+	press("Заезд")
 	assert(game.player.tyre_grip == factor and game.bot.tyre_grip == 1.0)
 	for slip in [0.0, 3.0]:
 		game.player.slip_speed = slip

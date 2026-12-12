@@ -66,7 +66,8 @@ func run() -> void:
 	var times := []
 	for i in range(3):
 		press(game.label_for(i))
-		press("Старт")
+		press("К соперникам")
+		press("Заезд")
 		assert(game.distance == [402.336, 804.672, 1609.344][i])
 		var finish_text := "%d / %d м" % [roundi(game.distance), roundi(game.distance)]
 		assert(game.View.progress(0, game.distance) == "0 / %d м" % roundi(game.distance))
@@ -78,18 +79,20 @@ func run() -> void:
 		times.append(good)
 		await process_frame
 		await process_frame
-		press("Повторить")
+		press("Реванш")
 		assert(game.selected == i and game.player.finish < 0 and game.bot.finish < 0)
 		assert(drive(3500) > good)
 		assert(game.best() == good)
-		press("Сменить дистанцию")
+		press("К соперникам")
+		press("Назад")
 		await process_frame
 	game.records.clear()
 	assert(game.records.load(path) == OK)
 	for i in range(3):
 		game.choose(i)
 		assert(is_equal_approx(game.best(), times[i]))
-	press("Старт")
+	press("К соперникам")
+	press("Заезд")
 	touch(0, game.GAS, true)
 	for step in range(900):
 		game._physics_process(DT)

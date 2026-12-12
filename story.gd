@@ -64,7 +64,7 @@ func finish(g) -> void:
 		g.records.set_value("story","trained",true)
 	elif g.player.finish < g.bot.finish and not g.records.get_value("story","won",false):
 		g.records.set_value("story","won",true)
-		g.records.set_value("wallet","rubles",g.Tyres.balance(g.records)+REWARD)
+		g.Tyres.credit(g.records,REWARD)
 		reward = REWARD
 	g.save_failed = g.records.save(g.save_path)!=OK
 

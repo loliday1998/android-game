@@ -16,7 +16,8 @@ func run() -> void:
 	root.add_child(game)
 	game.set_physics_process(false)
 	press("На трассу  ›")
-	press("Старт")
+	press("К соперникам")
+	press("Заезд")
 	await snap("start")
 	touch(0, game.GAS, true)
 	var captured := false
