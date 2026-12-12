@@ -114,6 +114,7 @@ static func needle(g, center: Vector2, value: float) -> void:
 
 static func dashboard(g) -> void:
 	g.draw_texture(PANEL, Vector2(0,417))
+	g.caption("ОЖ %.0f °C" % g.player.motor.coolant,640,675,16,AMBER)
 	needle(g, Vector2(451,568), g.player.rpm/8000.0)
 	needle(g, Vector2(829,568), g.player.speed*3.6/200.0)
 	var lit: bool = g.elapsed >= 0 and g.player.finish < 0 and g.player.should_shift()

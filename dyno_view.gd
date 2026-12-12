@@ -70,7 +70,7 @@ func draw(g) -> void:
 		V.title(g,"Дино-стенд",900,309,39,W.GOLD)
 		g.caption("Сохраните заводскую кривую кнопкой «Замер стока».",900,378,22)
 		g.caption("«Начать замер» проверит установленный комплект.",900,416,22)
-		g.caption("1 500 – 6 300 об/мин    •    600 об/мин в секунду",900,519,21,W.SOFT)
+		g.caption("От 1 500 об/мин    •    600 об/мин в секунду",900,519,21,W.SOFT)
 		return
 	var run: Dictionary = last if not last.is_empty() else reference
 	if sensors and run.samples[0].size()>=6:
@@ -83,7 +83,7 @@ func draw(g) -> void:
 	V.title(g,("Сток / " if overlay else "")+label,700,132,31,W.GOLD)
 	g.caption("Пунктир — сток" if overlay else "Передача %d" % gear,1110,128,20,W.SOFT)
 	var stale: bool = not last.is_empty() and not same_setup(run.setup,P.snapshot(g.records))
-	g.caption("Прошлый замер • конфигурация изменилась" if stale else "Мощность на колёсах  /  момент на валу двигателя",900,170,21,Color.CORAL if stale else W.SOFT)
+	g.caption("Прошлый замер • конфигурация изменилась" if stale else "Мощность на колёсах  /  момент приведён к коленвалу",900,170,21,Color.CORAL if stale else W.SOFT)
 	plot(g,run,overlay,false)
 	if turbo:
 		plot(g,run,false,true)
@@ -162,4 +162,4 @@ func draw_sensors(g,run: Dictionary) -> void:
 		g.caption(labels[j],646,y+38,21,colors[j])
 		g.caption("Макс. %.2f" % peak,646,y+74,18)
 	for i in 5: g.caption(str(1500+1425*i),752+i*123,638,16,W.SOFT)
-	g.caption("об/мин   •   "+", ".join(run.get("warnings",[])),900,676,19,W.GOLD)
+	g.caption("об/мин   •   "+", ".join(run.warnings) if run.get("warnings",[]) else "Обороты двигателя, об/мин",900,676,18,W.GOLD)

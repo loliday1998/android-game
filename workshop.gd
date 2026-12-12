@@ -17,10 +17,12 @@ var group := ""
 var options := []
 var conflict := ""
 const GROUPS := {
-	"intake":["intake","exhaust","muffler"],
+	"intake":["intake","exhaust","muffler","piston","rod","bearing","cam","head","spring"],
 	"feed":["feed","spark","ecu","injectors","pump"],
-	"turbo":["turbo"],
-	"box":["box"]
+	"turbo":["turbo","cooler","radiator"],
+	"weight":["weight","battery"],
+	"diff":["diff"],
+	"box":["box","clutch","flywheel"]
 }
 
 
@@ -107,12 +109,15 @@ func controls(g) -> void:
 	var x := 22
 	if gearbox:
 		ratio_controls(g)
+		for i in tabs.size():
+			var key: String = tabs[i]
+			g.control(P.SLOTS[key],Rect2(20+i*171,332,164,54),"tab",choose.bind(g,key,compatible_options(key).back()),key==slot)
 	else:
-		var columns := mini(4,tabs.size())
+		var columns := 3 if tabs.size()>6 else mini(4,tabs.size())
 		for i in tabs.size():
 			var key: String = tabs[i]
 			var width := 770.0/columns
-			g.control(P.SLOTS[key],Rect2(21+i%columns*width,450+floori(i/float(columns))*67,width-8,59),
+			g.control(P.SLOTS[key],Rect2(21+i%columns*width,373+floori(i/float(columns))*67,width-8,59),
 				"tab",choose.bind(g,key,compatible_options(key).back()),slot==key)
 		if slot == "turbo" and setup.target > 0:
 			g.control("−",Rect2(850,419,74,62),"tab",boost.bind(g,-0.05))
@@ -138,6 +143,25 @@ func controls(g) -> void:
 
 func details(item: Dictionary) -> Array:
 	match slot:
+		"piston","rod","bearing":
+			var lines := ["%.2f кг   •   %d Н·м" % [item.kg,item.nm],"До %d об/мин" % item.limit]
+			if slot=="piston": lines.append("Сжатие %.1f : 1" % item.cr)
+			return lines
+		"spring": return ["До %d об/мин" % item.limit]
+		"cam": return ["Фаза %d°" % item.duration,"Перенос тяги вверх" if item.phase else "Штатное наполнение"]
+		"head": return ["Коэффициент потерь %.3f" % item.loss]
+		"cooler": return ["Удаление %.0f%% тепла наддува" % (100*item.eff),"Действует с турбиной"]
+		"radiator": return ["Охлаждение %.3f 1/с" % item.cool,"Защита при 105 °C"]
+		"clutch": return ["До %d Н·м" % item.nm]
+		"flywheel": return ["%.1f кг   •   %.3f кг·м²" % [item.kg,item.inertia]]
+		"diff":
+			if item.has("bias"): return ["Перераспределение %.1f : 1" % item.bias,"Сцепление слева — в калибровке"]
+			return ["Блокировка %.0f%%" % (item.lock*100),"Преднатяг %d Н·м" % item.preload if item.has("preload") else "Общая скорость колёс"]
+		"weight","battery":
+			var ids: Dictionary = setup.ids.duplicate()
+			ids[slot] = selected
+			var body := P.chassis(setup.car,ids)
+			return ["%.1f кг  •  перед %.1f%%" % [body.kg,body.front*100],"Старт — в калибровке"]
 		"turbo":
 			if not item.max_bar: return ["Без наддува","Атмосферный коллектор"]
 			return ["Турбоколлектор  •  A/R %.2f" % item.ar,"%.0f–%.0f об/мин  •  до %.2f бар" % [item.onset,item.full,item.max_bar]]
@@ -157,7 +181,7 @@ func draw(g) -> void:
 	if slot == "box":
 		draw_box(g)
 		return
-	frame(g,806,372)
+	frame(g,806,289)
 	g.draw_style_box(g.panel(PANEL),Rect2(820,89,446,613))
 	var item: Dictionary = P.ITEMS[slot][selected]
 	V.title(g,P.Engines.specs(setup.engine).name,144,117,23,GOLD)
@@ -167,6 +191,8 @@ func draw(g) -> void:
 	g.draw_line(Vector2(850,227),Vector2(1236,227),Color("454750"),2)
 	var detail := details(item)
 	if slot=="turbo" and setup.target>0:
+		if setup.ids.ecu=="pro_ecu":
+			g.caption("По передачам — в калибровке",1043,510,18,GOLD)
 		g.caption("Цель установленной турбины",1043,390,22,SOFT)
 		V.title(g,"%.2f бар" % setup.target,1043,461,30,GOLD)
 	for i in detail.size():
@@ -259,4 +285,4 @@ func draw_box(g) -> void:
 	g.caption(message if message else ("Шаг 0,01   ·   Числа передач должны убывать" if editable else "Для настройки установите регулируемую КПП"),909,593,19,Color.CORAL if message else SOFT)
 	var status := "Установлена" if selected == setup.ids.box else ("В наличии" if P.owned(g.records,slot,selected) else "В продаже")
 	V.title(g,"%s   ·   %s" % [status,Shop.rubles(P.ITEMS.box[selected].price)],274,523,24,GOLD)
-	g.caption("5 передач и главная пара" if selected == "close" else "Заводские передаточные числа",274,565,22,SOFT)
+	g.caption("До %d Н·м  •  разрыв тяги 0,35 с" % P.ITEMS.box[selected].nm,274,565,22,SOFT)

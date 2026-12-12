@@ -1,0 +1,65 @@
+extends SceneTree
+
+const P = preload("res://cars/parts.gd")
+const D = preload("res://cars/dyno.gd")
+const Racer = preload("res://racer.gd")
+
+
+func install(c: ConfigFile, slot: String, id: String) -> void:
+	var result := P.change(c,slot,id,true)
+	assert(result=="",result)
+	result = P.change(c,slot,id,false)
+	assert(result=="",result)
+
+
+func _initialize() -> void:
+	for car in P.Fleet.CARS:
+		var c := P.Fleet.stock(car)
+		var tune := P.Fleet.section(c,"setup")
+		var r := Racer.new()
+		r.configure(c)
+		var force := r._drive_limit(100)
+		install(c,"battery","trunk")
+		r.configure(c)
+		assert((r._drive_limit(100)>force)==r.profile.rear)
+		print(car," battery ",force," -> ",r._drive_limit(100))
+		install(c,"weight","strip")
+		r.configure(c)
+		assert(r.mass==P.Fleet.CARS[car].kg+75-32)
+		var before := P.Tyres.balance(c)
+		var error := P.change(c,"turbo","t25",true)
+		assert(error!="" and P.Tyres.balance(c)==before)
+		if car==P.Fleet.SEVEN: install(c,"feed","mpi")
+		install(c,"ecu","pro_ecu")
+		install(c,"turbo","t15")
+		c.set_value(tune,"limit",7200)
+		assert(P.snapshot(c).limit==6300)
+		install(c,"spring","spring_r")
+		assert(P.snapshot(c).limit==6700)
+		c.set_value(tune,"launch",3100)
+		c.set_value(tune,"lamp",5300)
+		c.set_value(tune,"t15_gear1",0.15)
+		c.set_value(tune,"t15_gear2",0.55)
+		r.configure(c)
+		r.rev(3,true)
+		assert(r.rpm==3100 and r.motor.setup.lamp==5300)
+		r.gear = 5
+		r.speed = 100
+		assert(not r.should_shift())
+		var s := P.snapshot(c)
+		var one := D.pull(s,1)
+		var two := D.pull(s,2)
+		assert(one.peaks[2].y<two.peaks[2].y)
+		print(car," gear targets 0.15 / 0.55 bar, peaks ",one.peaks[2].y," ",two.peaks[2].y)
+		install(c,"flywheel","light")
+		r.configure(c)
+		assert(r.engine.inertia<0.14)
+		# Use first gear to isolate ignition from the knock protection at 0.55 bar.
+		var original := D.pull(P.snapshot(c),1)
+		c.set_value(tune,"angle12",-10)
+		var retarded := D.pull(P.snapshot(c),1)
+		assert(original.samples[45][1]>retarded.samples[45][1])
+		print("angle before ",original.samples[45]," after ",retarded.samples[45],original.warnings,retarded.warnings)
+		assert(original.samples[45][6]<retarded.samples[45][6])
+	print("SETTINGS PASS")
+	quit()

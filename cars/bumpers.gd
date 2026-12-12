@@ -15,9 +15,16 @@ const PARTS := [
 ]
 
 
+const SEVEN := "res://assets/cars/vaz_2107/"
 const CLASSIC := [
 	{"id":"front_classic","name":"Штатный","slot":"front","png":"res://assets/cars/vaz_2107/front.png","offset":Vector2(1801,468)},
-	{"id":"rear_classic","name":"Штатный","slot":"rear","png":"res://assets/cars/vaz_2107/rear.png","offset":Vector2(65,466)}
+	{"id":"rear_classic","name":"Штатный","slot":"rear","png":"res://assets/cars/vaz_2107/rear.png","offset":Vector2(65,466)},
+	{"id":"classic_front_sport","name":"Спортивный","slot":"front","png":SEVEN+"front_sport.svg",
+		"mask":SEVEN+"front_sport_mask.svg","offset":Vector2(1798,461)},
+	{"id":"classic_rear_sport","name":"Спортивный","slot":"rear","png":SEVEN+"rear_sport.svg",
+		"mask":SEVEN+"rear_sport_mask.svg","offset":Vector2(53,459)},
+	{"id":"classic_skirt_sport","name":"Спортивная","slot":"skirt","png":SEVEN+"skirt_sport.svg",
+		"mask":SEVEN+"skirt_sport_mask.svg","offset":Vector2(683,562)}
 ]
 
 

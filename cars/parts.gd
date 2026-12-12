@@ -6,9 +6,56 @@ const Car = preload("res://cars/stock_21099.gd")
 const Engines = preload("res://cars/engines.gd")
 const Tyres = preload("res://cars/tyres.gd")
 const SLOTS := {"intake":"Впуск", "exhaust":"Выпуск", "muffler":"Глушитель", "turbo":"Турбина", "box":"КПП","ecu":"ЭБУ",
-	"feed":"Питание","spark":"Зажигание","injectors":"Форсунки","pump":"Насос"}
-# Each slot's first entry is factory equipment. IDs are permanent save keys.
+	"feed":"Питание","spark":"Зажигание","injectors":"Форсунки","pump":"Насос",
+	"piston":"Поршни","rod":"Шатуны","bearing":"Вкладыши","cam":"Распредвал","head":"ГБЦ",
+	"spring":"Пружины","cooler":"Интеркулер","radiator":"Радиатор","clutch":"Сцепление",
+	"flywheel":"Маховик","diff":"Дифференциал","weight":"Салон","battery":"АКБ"}
+# First free, compatible entry is stock. IDs are permanent per-car save keys.
+# kg: set mass; nm: crank torque; limit: rpm; inertia: kg m²; flow: kg/h.
+# loss: dimensionless; cr: compression ratio; duration: crank degrees;
+# cool: 1/s; position: fraction of wheelbase measured from the front axle.
 const ITEMS := {
+	"piston":{
+		"cast":{"title":"Литые","price":0,"kg":1.40,"nm":160,"cr":9.5,"limit":6900},
+		"forged":{"title":"Кованые","price":320,"kg":1.24,"nm":250,"cr":8.8,"limit":7500}},
+	"rod":{
+		"rods_std":{"title":"Штатные","price":0,"kg":2.4,"nm":175,"limit":6700},
+		"rods_h":{"title":"H-профиль","price":270,"kg":2.20,"nm":270,"limit":7400}},
+	"bearing":{
+		"plain":{"title":"Штатные","price":0,"kg":0.24,"nm":180,"limit":6900},
+		"tri":{"title":"Триметалл","price":140,"kg":0.22,"nm":280,"limit":7500}},
+	"cam":{
+		"cam_std":{"title":"Дорожный","price":0,"phase":0,"duration":240},
+		"cam_top":{"title":"Верховой","price":270,"phase":0.12,"duration":280}},
+	"head":{
+		"head_std":{"title":"Штатная","price":0,"loss":0.10},
+		"ported":{"title":"Доработка каналов","price":350,"loss":0.045}},
+	"spring":{
+		"spring_std":{"title":"Штатные","price":0,"limit":6300},
+		"spring_r":{"title":"Усиленные","price":140,"limit":7300}},
+	"cooler":{
+		"bypass":{"title":"Без охладителя","price":0,"eff":0.0},
+		"aircool":{"title":"Воздушный","price":210,"eff":0.65}},
+	"radiator":{
+		"rad_std":{"title":"Штатный","price":0,"cool":0.020},
+		"rad_big":{"title":"Двухрядный","price":200,"cool":0.060}},
+	"clutch":{
+		"organic":{"title":"Органика","price":0,"nm":155},
+		"ceramic":{"title":"Керамика","price":240,"nm":260}},
+	"flywheel":{
+		"wheel_std":{"title":"Штатный","price":0,"inertia":0.085,"kg":6.5},
+		"light":{"title":"Облегчённый","price":180,"inertia":0.050,"kg":4.1}},
+	"diff":{
+		"open":{"title":"Открытый","price":0,"bias":1.0},
+		"helical":{"title":"Винтовой","price":250,"bias":2.5},
+		"plate":{"title":"Дисковый","price":300,"preload":45,"lock":0.60},
+		"spool":{"title":"Жёсткий","price":170,"lock":1.0}},
+	"weight":{
+		"full":{"title":"Полный салон","price":0,"kg":0,"position":0.0},
+		"strip":{"title":"Без заднего ряда","price":100,"kg":-32,"position":0.84}},
+	"battery":{
+		"underhood":{"title":"Под капотом","price":0,"kg":15,"position":0.05},
+		"trunk":{"title":"В багажнике","price":90,"kg":15,"position":1.05}},
 	"feed":{
 		"carb":{"title":"Карбюратор","price":0,"cars":[Fleet.SEVEN],"flow":24},
 		"mpi":{"title":"Впрыск MPI","price":550,"cars":[Fleet.SEVEN],"flow":32},
@@ -43,8 +90,8 @@ const ITEMS := {
 			"ar":0.64,"inertia":0.000032,"drag":0.000016,"drive_nm":0.56,"rated_rpm":145000.0,
 			"onset":2200.0,"full":4700.0,"fill":0.18,"vent":0.05,"efficiency":0.85,"dump":true}},
 	"box": {
-		"five":{"title":"Штатная","price":0,"adjustable":false},
-		"close":{"title":"Регулируемая","price":500,"adjustable":true}}
+		"five":{"title":"Штатная","price":0,"nm":185,"adjustable":false},
+		"close":{"title":"Регулируемая","price":500,"nm":260,"adjustable":true}}
 }
 const FIT := {"vaz_21099":[Engines.STOCK,"vaz_21083"],"vaz_2107":["vaz_2103"]}
 const LOW := [2.50,1.50,1.00,0.75,0.55,3.00]
@@ -139,8 +186,30 @@ static func snapshot(cfg: ConfigFile) -> Dictionary:
 	var settings := {}
 	for key in cfg.get_section_keys(tune) if cfg.has_section(tune) else []:
 		settings[key] = cfg.get_value(tune,key)
-	var ceiling := 6300
+	var ceiling: int = ITEMS.ecu[ids.ecu].limit
+	var safe := 1000
+	for key in ["rod","piston","bearing","spring"]:
+		var item: Dictionary = ITEMS[key][ids[key]]
+		ceiling = mini(ceiling,item.limit)
+		safe = mini(safe,item.get("nm",1000))
 	var limit := clampi(snappedi(cfg.get_value(tune,"limit",6300),100),4500,ceiling) if programmable else 6300
 	var lamp := clampi(cfg.get_value(tune,"lamp",0),0,limit-100)
-	return {"settings":settings,"limit":limit,"ceiling":ceiling,"lamp":lamp,"ids":ids,"ratios":ratios,"target":target,"tyres":Tyres.installed(cfg),
+	return {"chassis":chassis(car,ids),"safe":safe,"settings":settings,"limit":limit,"ceiling":ceiling,"lamp":lamp,"ids":ids,"ratios":ratios,"target":target,"tyres":Tyres.installed(cfg),
 		"car":car,"engine":cfg.get_value(car,"engine_id",Fleet.CARS[car].engine)}
+
+# Position is measured from the front axle in wheelbases. Catalogue weights
+# are assembly totals, so only differences from the factory car are added.
+static func chassis(car: String, ids: Dictionary) -> Dictionary:
+	var base: Dictionary = Fleet.CARS[car]
+	var kg: float = base.kg
+	var rear: float = kg*(1.0-base.front_share)
+	var inertia := 0.14
+	for key in ["piston","bearing","rod","flywheel","weight","battery"]:
+		var item: Dictionary = ITEMS[key][ids[key]]
+		var stock: Dictionary = ITEMS[key][stock_id(car,key)]
+		var delta: float = item.kg-stock.kg
+		kg += delta
+		rear += item.kg*item.get("position",0.10)-stock.kg*stock.get("position",0.10)
+		if key=="flywheel": inertia += item.inertia-stock.inertia
+		elif key in ["piston","rod"]: inertia += delta*0.04*0.04*0.5
+	return {"kg":kg,"front":1.0-rear/kg,"inertia":inertia}

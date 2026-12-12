@@ -65,8 +65,8 @@ func configure(config: ConfigFile) -> void:
 			material_for_part.shader = PAINT
 			material_for_part.set_shader_parameter("panels", load(part.mask))
 			material_for_part.set_shader_parameter("paint", paint)
-			material_for_part.set_shader_parameter("base", FINISHES[paint])
-			material_for_part.set_shader_parameter("reference", {"front": 0.27, "rear": 0.37, "skirt": 0.4}[slot])
+			material_for_part.set_shader_parameter("base", Color("8494aa") if classic and paint==0 else FINISHES[paint])
+			material_for_part.set_shader_parameter("reference", 0.41 if classic else {"front": 0.27, "rear": 0.37, "skirt": 0.4}[slot])
 			sprite.material = material_for_part
 	for slot in heights:
 		var mm := int(config.get_value(car, slot + "_mm", 0))

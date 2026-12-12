@@ -2,7 +2,7 @@ extends RefCounted
 
 var rows := []
 var shifts := []
-const SERIES := ["Обороты · об/мин","Передача","Наддув · бар","Шины · м/с","Сцепление · об/мин"]
+const SERIES := ["Обороты · об/мин","Передача","Наддув · бар","Л / П · м/с","Сцепление · об/мин"]
 const COLORS := [Color("ffb446"),Color("eaefff"),Color("ce9dff"),Color("54daec"),Color("ff836d")]
 
 
@@ -15,7 +15,7 @@ func record(r, time: float) -> void:
 	if not rows.is_empty():
 		if rows.back()[2] != r.gear: shifts.append(time)
 		elif time-rows.back()[0]<0.048 and r.finish<0: return
-	rows.append([time,r.rpm,r.gear,r.motor.boost,r.slip_speed,r.clutch_slip])
+	rows.append([time,r.rpm,r.gear,r.motor.boost,r.side_slip.x,r.clutch_slip,r.side_slip.y])
 
 
 func draw(g) -> void:
@@ -30,7 +30,16 @@ func draw(g) -> void:
 		for row in rows: peak = maxf(peak,row[i+1])
 		g.draw_style_box(g.panel(Color("1d212a")),Rect2(22,y,1236,105))
 		g.caption(SERIES[i],161,y+40,20,COLORS[i])
-		g.caption(("Пик  %.2f" if i in [2,3] else "Пик  %d") % peak,161,y+76,21)
+		if i==3:
+			var right := 0.0
+			for row in rows: right = maxf(right,row[6])
+			g.caption("%.2f  /  %.2f" % [peak,right],161,y+76,21)
+			peak = maxf(peak,right)
+			var other := PackedVector2Array()
+			for row in rows:
+				other.append(Vector2(312+920*row[0]/total,y+92-78*row[6]/maxf(0.01,peak)))
+			if other.size()>1: g.draw_polyline(other,Color.WHITE,4,true)
+		else: g.caption(("Пик  %.2f" if i in [2,3] else "Пик  %d") % peak,161,y+76,21)
 		var line := PackedVector2Array()
 		for row in rows:
 			line.append(Vector2(312+920*row[0]/total,y+92-78*row[i+1]/maxf(0.01,peak)))

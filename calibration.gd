@@ -20,6 +20,8 @@ func change(g, row: Array, dir: int) -> void:
 	var cfg := ConfigFile.new()
 	cfg.parse(g.records.encode_to_text())
 	var value := clampf(snappedf(row[6]+dir*row[5],row[5]),row[3],row[4])
+	if row[0]=="launch" and value<1200: value = 1200 if dir>0 else 0
+	if row[0]=="lamp" and value<2500: value = 2500 if dir>0 else 0
 	cfg.set_value(P.Fleet.section(cfg,"setup"),row[0],value)
 	if cfg.save(g.save_path)==OK:
 		g.records = cfg
@@ -38,10 +40,19 @@ func controls(g) -> void:
 	elif s.ids.ecu=="pro_ecu":
 		pages.append_array(["Смесь λ","Зажигание"])
 		if s.target>0: pages.append("Наддув")
+	pages.append("Старт")
 	if page not in pages: page = pages[0]
 	for i in pages.size():
 		g.control(pages[i],Rect2(55+i*233,90,225,62),"tab",switch_tab.bind(g,pages[i]),page==pages[i])
 	match page:
+		"Старт":
+			add("launch","Предел на старте","об/мин",0,s.limit,100,t.get("launch",0))
+			add("engage","Замыкание сцепления","с",0,1.5,0.05,t.get("engage",0))
+			add("patch","Сцепление слева","%",25,100,5,t.get("patch",100))
+			if s.target>0 and s.ids.ecu=="pro_ecu":
+				var key: String = s.ids.turbo+"_gear1"
+				add(key,"Наддув на первой","бар",0,P.ITEMS.turbo[s.ids.turbo].max_bar,0.05,t.get(key,s.target))
+			message = "Справа 100%   •   0 об/мин — без стартового ограничителя"
 		"Мотор":
 			if s.ids.ecu=="pro_ecu":
 				add("limit","Отсечка","об/мин",4500,s.ceiling,100,s.limit)

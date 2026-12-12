@@ -9,7 +9,7 @@ const ENGINES := {
 		"cut_hysteresis":120.0,"shift_hint":5500.0,
 		# Estimated between the two rated points.
 		"curve":[Vector2(900,65),Vector2(1500,82),Vector2(2500,98),Vector2(3500,105),
-			Vector2(4500,103),Vector2(5000,99.735),Vector2(5500,87),Vector2(6300,65)]
+			Vector2(4500,103),Vector2(5000,99.735),Vector2(5500,87),Vector2(6300,65),Vector2(7200,44)]
 	},
 	STOCK: {
 		"name": "ВАЗ-2111 1.5i", "sound": "samara", "cc": 1499,
@@ -21,7 +21,7 @@ const ENGINES := {
 			Vector2(900, 72), Vector2(1500, 94), Vector2(2200, 108),
 			Vector2(3000, 116), Vector2(3800, 114), Vector2(4500, 111),
 			Vector2(5000, 106), Vector2(5400, 101.45), Vector2(5800, 91),
-			Vector2(6100, 82), Vector2(6300, 73),
+			Vector2(6100, 82), Vector2(6300, 73),Vector2(7200,48),
 		],
 	},
 }

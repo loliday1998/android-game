@@ -14,6 +14,9 @@ var gear := 1
 var harmonic := 0.0
 var lambda_target := 0.90
 var lambda_actual := 0.90
+var coolant := 85.0
+var timing_error := 0.0
+var hardware := {}
 var inlet := 25.0
 var warning := ""
 var rotor := 0.0 # rad/s
@@ -23,6 +26,8 @@ var back_pressure := 0.0
 
 func _init(config := Parts.snapshot(ConfigFile.new())) -> void:
 	setup = config
+	for slot in setup.ids:
+		hardware[slot] = Parts.ITEMS[slot][setup.ids[slot]]
 	ratios = config.ratios
 	intake = Parts.ITEMS.intake[config.ids.intake]
 	exhaust = Parts.ITEMS.exhaust[config.ids.exhaust]
@@ -35,8 +40,12 @@ func ratio(gear: int) -> float:
 	return ratios[gear-1] * ratios[5]
 
 
-func wheel_torque(nm: float, gear: int) -> float:
-	return nm * ratio(gear) * Car.EFFICIENCY
+func transmitted(nm: float) -> float:
+	return minf(nm,minf(hardware.clutch.nm,hardware.box.nm))
+
+
+func wheel_torque(nm: float, number: int) -> float:
+	return transmitted(nm) * ratio(number) * Car.EFFICIENCY
 
 
 static func ps(nm: float, rpm: float) -> float:
@@ -93,7 +102,8 @@ func combustion(engine: Dictionary, rpm: float, nm: float) -> float:
 	# Approximate 0.32 kg/kWh at lambda 0.90. Restrict delivered fuel.
 	var demand := nm*rpm*TAU/60000*0.32*0.90
 	lambda_actual = maxf(lambda_target,demand/capacity)
-	var knock := maxf(0,advance-optimum+boost*6+(inlet-25)*0.08+(lambda_actual-0.92)*26-5)
+	timing_error = advance-optimum
+	var knock := maxf(0,(hardware.piston.cr-9.5)*4+advance-optimum+boost*6+(inlet-25)*0.08+(lambda_actual-0.92)*26-5)
 	if knock>0: warning = "Риск детонации"
 	if lambda_actual>lambda_target+0.001: warning = "Предел подачи топлива"
 	var mixture := minf(1,0.96/lambda_actual)*exp(-4*pow(lambda_actual-0.9,2))
@@ -103,6 +113,11 @@ func combustion(engine: Dictionary, rpm: float, nm: float) -> float:
 func step(engine: Dictionary, rpm: float, loaded: bool, dt: float) -> float:
 	warning = ""
 	var stock := Engines.torque(engine,rpm)
+	var cam: float = hardware.cam.phase*(smoothstep(2300,6000,rpm)*2-1)
+	var head := pow(rpm/6000,2)
+	stock *= (1.0+cam)*(1.0+0.10*head)/(1.0+hardware.head.loss*head)
+	# Relative ideal-cycle efficiency. Lower compression trades efficiency for knock margin.
+	stock *= (1-pow(hardware.piston.cr,-0.32))/(1-pow(9.5,-0.32))
 	var flow: float = rpm / engine.power_rpm * stock / engine.peak_nm
 	var target := target_pressure()
 	var charged: bool = setup.target > 0.0
@@ -118,9 +133,26 @@ func step(engine: Dictionary, rpm: float, loaded: bool, dt: float) -> float:
 		var pressure: float = kit.max_bar * pow(shaft_fraction(),2) if loaded else 0.0
 		var lag: float = kit.fill if loaded else kit.vent
 		boost = lerpf(boost,pressure,1.0-exp(-dt/lag))
+	coolant -= maxf(0,coolant-82)*hardware.radiator.cool*dt
 	if not loaded:
+		inlet = lerpf(inlet,25,1-exp(-dt))
 		return 0
 	var reference: float = Parts.ITEMS.intake.air_std.loss + Parts.ITEMS.exhaust.header_std.loss + Parts.ITEMS.muffler.quiet.loss
-	inlet = 25.0 + 60.0*boost
+	inlet = 25.0 + 60.0*boost*(1-hardware.cooler.eff)+0.4*maxf(0,coolant-100)
 	var density: float = (1.0 + boost * kit.get("efficiency",0.0))*298/(273+inlet)
-	return combustion(engine,rpm,stock*density*(1.0+reference*flow*flow)/(1.0+intake.loss*q2+back_pressure))
+	var nm := combustion(engine,rpm,stock*density*(1.0+reference*flow*flow)/(1.0+intake.loss*q2+back_pressure))
+	var heat := 1.0 + absf(timing_error)*0.018 + absf(lambda_actual-0.90)*1.5 + (0.25 if warning else 0.0)
+	# Base heat on fuel burned before the timing-related loss in shaft work.
+	coolant += dt*nm*exp(0.002*pow(timing_error,2))*rpm*TAU/60000*0.020*heat
+	if nm>setup.safe:
+		warning = "Предел нагрузки двигателя"
+		nm = setup.safe
+	if rpm>setup.ceiling:
+		warning = "Превышение оборотов"
+		nm *= clampf(1-(rpm-setup.ceiling)/300,0,1)
+	if coolant>105:
+		warning = "Перегрев  %.0f °C" % coolant
+		nm *= clampf(1-(coolant-105)*0.012,0.55,1)
+	if nm>hardware.box.nm: warning = "Предел момента КПП"
+	elif nm>hardware.clutch.nm: warning = "Сцепление буксует"
+	return nm

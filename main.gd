@@ -13,9 +13,14 @@ var categories := {
 	"Система питания и ЭБУ": Workshop.new("feed"),
 	"Наддув": Workshop.new("turbo"),
 	"КПП и сцепление": Workshop.new("box"),
+	"Дифференциал": Workshop.new("diff"),
 	"Шины": preload("res://tyre_shop.gd").new(),
+	"Подготовка старта": Workshop.new("weight"),
 	"Дино-стенд": preload("res://dyno_view.gd").new()}
+var presets := preload("res://presets.gd").new()
+var temperatures := {}
 var garage_ps := 78
+var garage_mass := 970
 var category := "Шины"
 var kit_slot := "front"
 const View = preload("res://race_view.gd")
@@ -31,7 +36,7 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := View.GAS
 const UP := View.UP
 const DOWN := View.DOWN
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS }
 
 var sound := preload("res://audio/sound.gd").new()
 var last_up := false
@@ -92,11 +97,19 @@ func choose(index: int) -> void:
 	show_screen(Screen.SELECT)
 
 
+func refresh_power() -> void:
+	var setup := Workshop.P.snapshot(records)
+	var run := Workshop.D.pull(setup,4)
+	garage_ps = roundi(run.peaks[0].y / Racer.Car.EFFICIENCY)
+	garage_mass = roundi(setup.chassis.kg)
+
+
 func start() -> void:
 	logbook.clear()
 	distance = LENGTHS[selected]
 	player = Racer.new()
 	player.configure(records)
+	player.motor.coolant = temperatures.get(Fleet.active(records),85.0)
 	bot = Racer.new()
 	elapsed = -3.0
 	save_failed = false
@@ -134,6 +147,7 @@ func control(title: String, rect: Rect2, kind: String, action: Callable, active 
 
 func open_category(key: String) -> void:
 	category = key
+	calibration.page = "Старт" if key in ["Дифференциал","Подготовка старта"] else "Мотор"
 	categories[key].message = ""
 	show_screen(Screen.TECH)
 
@@ -146,7 +160,7 @@ func select_slot(slot: String) -> void:
 func kit_controls() -> void:
 	var slots := ["front","rear","skirt"]
 	var titles := ["Передний бампер","Задний бампер","Порог"]
-	var count := 2 if vehicle.classic else 3
+	var count := slots.size()
 	for i in count:
 		control(titles[i],Rect2(640-161*count+322*i,540,315,60),"tab",select_slot.bind(slots[i]),kit_slot==slots[i])
 	var choices := Catalog.options(kit_slot,vehicle.classic)
@@ -254,7 +268,7 @@ func update_vehicle() -> void:
 		vehicle.position = Vector2(nose - front * vehicle.scale.x, 235)
 		rival.position = Vector2(nose + gap * View.UNIT - 2036 * rival.scale.x, 108)
 		rival.roll(bot.meters, bot.spin_meters)
-		vehicle.roll(player.meters, player.spin_meters)
+		vehicle.roll(player.meters, player.visible_spin)
 	else:
 		if screen == Screen.HUB:
 			vehicle.scale = Vector2.ONE*0.30
@@ -262,8 +276,9 @@ func update_vehicle() -> void:
 			vehicle.roll(0)
 			return
 		if screen == Screen.TECH:
-			var layout: Vector3 = {"Шины":Vector3(462,484,0.42),"Двигатель":Vector3(403,420,0.37),
-				"КПП и сцепление":Vector3(274,322,0.25),"Дино-стенд":Vector3(263,302,0.233)}.get(category,Vector3(403,420,0.37))
+			var layout: Vector3 = {"Шины":Vector3(462,484,0.42),"Двигатель":Vector3(403,335,0.31),
+				"КПП и сцепление":Vector3(274,322,0.25),"Дино-стенд":Vector3(263,302,0.233)}.get(category,Vector3(403,335,0.31))
+			if category=="КПП и сцепление" and categories[category].slot!="box": layout = Vector3(403,335,0.31)
 			vehicle.scale = Vector2.ONE * layout.z
 			vehicle.position = Vector2(layout.x,layout.y) - Vector2(1024,723)*layout.z
 			vehicle.roll(0)
@@ -316,6 +331,8 @@ func volume_labels() -> void:
 
 
 func show_screen(next: Screen) -> void:
+	if screen==Screen.RACE:
+		temperatures[player.motor.setup.car] = player.motor.coolant
 	if screen == Screen.RACE or screen == Screen.RESULT:
 		sound.stop(next == Screen.RESULT)
 	if screen == Screen.DEALER and next != Screen.DEALER:
@@ -341,8 +358,7 @@ func show_screen(next: Screen) -> void:
 			volume_menu()
 			button("Назад", Rect2(490, 547, 300, 78), garage)
 		Screen.GARAGE_VIEW:
-			var run := Workshop.D.pull(Workshop.P.snapshot(records),4)
-			garage_ps = roundi(run.peaks[0].y / Racer.Car.EFFICIENCY)
+			refresh_power()
 			control("Город",Rect2(535,4,210,53),"reset",show_screen.bind(Screen.CITY))
 			for step in [-1,1]:
 				control("‹" if step<0 else "›",Rect2(18 if step<0 else 1174,278,88,94),
@@ -351,7 +367,11 @@ func show_screen(next: Screen) -> void:
 			control("Внешний тюнинг",Rect2(24,618,420,82),"nav",show_screen.bind(Screen.EXTERIOR))
 			control("Тюнинг",Rect2(465,618,340,82),"nav",show_screen.bind(Screen.HUB))
 			control("На трассу  ›",Rect2(827,618,425,82),"go",select)
+		Screen.PRESETS:
+			presets.controls(self)
 		Screen.HUB:
+			refresh_power()
+			control("Пресеты",Rect2(340,6,223,56),"reset",show_screen.bind(Screen.PRESETS))
 			control("Назад",Rect2(0,0,96,70),"back",garage)
 			var i := 0
 			for key in categories:
@@ -448,7 +468,11 @@ func best() -> float:
 
 
 func _physics_process(dt: float) -> void:
+	for id in temperatures:
+		if screen!=Screen.RACE or id!=player.motor.setup.car:
+			temperatures[id] = 82+(temperatures[id]-82)*exp(-dt*0.024)
 	if screen != Screen.RACE:
+		if screen==Screen.HUB and Engine.get_physics_frames()%30==0: queue_redraw()
 		return
 	queue_redraw()
 	var gas := not pedals.is_empty()
@@ -492,6 +516,9 @@ func caption(value: String, x: float, y: float, size: int, color := Color.WHITE)
 
 
 func _draw() -> void:
+	if screen==Screen.PRESETS:
+		presets.draw(self)
+		return
 	if screen==Screen.HUB:
 		Workshop.frame(self,671,421)
 		var s := Workshop.P.snapshot(records)
@@ -500,6 +527,7 @@ func _draw() -> void:
 		caption("На моторе   %d л.с.     •     %d об/мин" % [garage_ps,s.limit],332,547,24,GOLD)
 		caption("Установлено    /    "+Workshop.P.ITEMS.turbo[s.ids.turbo].title,332,592,22)
 		caption("Шины    /    "+Tyres.SETS[s.tyres].title,332,632,22)
+		caption("%d кг  •  перед %.1f%%  •  до %d Н·м  •  ОЖ %.0f °C" % [garage_mass,s.chassis.front*100,s.safe,temperatures.get(s.car,85)],332,682,20,ICE)
 		return
 	if screen == Screen.LOG:
 		logbook.draw(self)

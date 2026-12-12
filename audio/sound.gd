@@ -157,7 +157,7 @@ func update(dt: float, elapsed: float) -> void:
 		whistle.volume_linear = 0 if driver.finish >= 0 else 0.045*turbo.shaft_fraction()*turbo.boost
 		if driver.engine_load > 0 and turbo.boost > 0.16:
 			armed = true
-		elif armed and driver.engine_load == 0:
+		elif armed and not driver.gas_open:
 			armed = false
 			if not driver.limiting and driver.finish < 0 and turbo.kit.dump:
 				dump.play()

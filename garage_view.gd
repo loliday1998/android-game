@@ -57,7 +57,7 @@ static func draw(g) -> void:
 	g.draw_line(Vector2(0,61),Vector2(1280,61),SEPARATOR,1)
 	if home:
 		title(g,car.title,146,44,34)
-		title(g,"%d л.с.  •  %d кг" % [g.garage_ps,car.kg],958,40,22,Color("dedbd7"))
+		title(g,"%d л.с.  •  %d кг" % [g.garage_ps,g.garage_mass],958,40,22,Color("dedbd7"))
 		g.draw_line(Vector2(1084,14),Vector2(1084,48),SEPARATOR,1)
 	else:
 		g.draw_line(Vector2(97,12),Vector2(97,50),SEPARATOR,2)
