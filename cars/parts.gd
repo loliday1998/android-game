@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Fleet = preload("res://cars/fleet.gd")
+
 const Car = preload("res://cars/stock_21099.gd")
 const Engines = preload("res://cars/engines.gd")
 const Tyres = preload("res://cars/tyres.gd")
@@ -24,22 +26,22 @@ const ITEMS := {
 		"five":{"title":"Штатная","price":0,"adjustable":false},
 		"close":{"title":"Регулируемая","price":500,"adjustable":true}}
 }
-# This catalog fits the 21099 with the 2111 motor only.
-const FIT := {"car":"vaz_21099","engine":Engines.STOCK}
+const FIT := {"vaz_21099":[Engines.STOCK,"vaz_21083"],"vaz_2107":["vaz_2103"]}
 const LOW := [2.50,1.50,1.00,0.75,0.55,3.00]
 const HIGH := [4.50,3.00,2.30,1.80,1.50,5.00]
 
 
 static func compatible(cfg: ConfigFile) -> bool:
-	return cfg.get_value(FIT.car,"engine_id",Engines.STOCK) in [FIT.engine,"vaz_21083"]
+	var id := Fleet.active(cfg)
+	return cfg.get_value(id,"engine_id",Fleet.CARS[id].engine) in FIT.get(id,[])
 
 
 static func owned(cfg: ConfigFile, slot: String, id: String) -> bool:
-	return ITEMS[slot].has(id) and (ITEMS[slot][id].price == 0 or cfg.get_value("parts",id,false))
+	return ITEMS[slot].has(id) and (ITEMS[slot][id].price == 0 or cfg.get_value(Fleet.section(cfg,"parts"),id,false))
 
 
 static func installed(cfg: ConfigFile, slot: String) -> String:
-	var id: String = cfg.get_value(FIT.car,slot,"")
+	var id: String = cfg.get_value(Fleet.active(cfg),slot,"")
 	return id if compatible(cfg) and owned(cfg,slot,id) else ITEMS[slot].keys()[0]
 
 
@@ -49,15 +51,16 @@ static func change(cfg: ConfigFile, slot: String, id: String, buy: bool) -> Stri
 	if buy:
 		if owned(cfg,slot,id):
 			return ""
-		return Tyres.pay(cfg,"parts",id,ITEMS[slot][id].price)
+		return Tyres.pay(cfg,Fleet.section(cfg,"parts"),id,ITEMS[slot][id].price)
 	if not owned(cfg,slot,id):
 		return "Сначала купите деталь"
-	cfg.set_value(FIT.car,slot,id)
+	cfg.set_value(Fleet.active(cfg),slot,id)
 	return ""
 
 
-static func factory() -> Array:
-	return Car.RATIOS + [Car.FINAL_DRIVE]
+static func factory(id := Fleet.FIRST) -> Array:
+	var car: Dictionary = Fleet.CARS[id]
+	return car.gears + [car.final]
 
 
 static func valid(values: Array) -> bool:
@@ -76,14 +79,15 @@ static func snapshot(cfg: ConfigFile) -> Dictionary:
 	var ids := {}
 	for slot in SLOTS:
 		ids[slot] = installed(cfg,slot)
-	var ratios := factory()
+	var car := Fleet.active(cfg)
+	var ratios := factory(car)
 	if ITEMS.box[ids.box].adjustable:
-		var saved = cfg.get_value("setup","ratios",[])
+		var saved = cfg.get_value(Fleet.section(cfg,"setup"),"ratios",[])
 		if saved is Array and valid(saved):
 			ratios = saved.duplicate()
 	var kit: Dictionary = ITEMS.turbo[ids.turbo]
 	var target := 0.0
 	if kit.max_bar > 0:
-		target = clampf(snappedf(cfg.get_value("setup",ids.turbo,kit.default_bar),0.05),0.05,kit.max_bar)
+		target = clampf(snappedf(cfg.get_value(Fleet.section(cfg,"setup"),ids.turbo,kit.default_bar),0.05),0.05,kit.max_bar)
 	return {"ids":ids,"ratios":ratios,"target":target,"tyres":Tyres.installed(cfg),
-		"engine":cfg.get_value(FIT.car,"engine_id",Engines.STOCK)}
+		"car":car,"engine":cfg.get_value(car,"engine_id",Fleet.CARS[car].engine)}

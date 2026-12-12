@@ -17,11 +17,19 @@ static func title(g, text: String, x: int, y: int, size: int, color := Color.WHI
 
 
 static func draw(g) -> void:
+	var car: Dictionary = g.Fleet.CARS[g.Fleet.active(g.records)]
 	var home: bool = g.screen == g.Screen.GARAGE_VIEW
 	var bg := NIGHT
 	var heading := ""
 	var bottom := 604
 	match g.screen:
+		g.Screen.RIMS:
+			bg = KIT
+			heading = "Диски"
+			bottom = 574
+		g.Screen.TINT:
+			bg = BOOTH
+			heading = "Тонировка"
 		g.Screen.EXTERIOR:
 			heading = "Внешний тюнинг"
 		g.Screen.TUNING:
@@ -45,20 +53,19 @@ static func draw(g) -> void:
 	g.draw_rect(Rect2(0,0,1280,62),Color("101013ed"))
 	g.draw_line(Vector2(0,61),Vector2(1280,61),SEPARATOR,1)
 	if home:
-		title(g,"ВАЗ-21099",146,44,34)
-		title(g,"%d л.с.  •  970 кг" % g.garage_ps,958,40,22,Color("dedbd7"))
+		title(g,car.title,146,44,34)
+		title(g,"%d л.с.  •  %d кг" % [g.garage_ps,car.kg],958,40,22,Color("dedbd7"))
 		g.draw_line(Vector2(1084,14),Vector2(1084,48),SEPARATOR,1)
 	else:
 		g.draw_line(Vector2(97,12),Vector2(97,50),SEPARATOR,2)
-		title(g,"ВАЗ-21099",230,43,31)
+		title(g,car.title,230,43,31)
 		g.draw_polyline([Vector2(339,61),Vector2(447,61),Vector2(471,66),Vector2(809,66),Vector2(833,61),Vector2(960,61)],GOLD,2,true)
 		title(g,heading,640,45,32 if g.screen == g.Screen.EXTERIOR else 38,GOLD)
 	g.draw_rect(Rect2(0,bottom,1280,720-bottom),DARK)
 	g.draw_rect(Rect2(0,bottom,1280,36),Color("202023"))
 	g.draw_line(Vector2(0,bottom),Vector2(1280,bottom),SEPARATOR,2)
-	if g.screen == g.Screen.EXTERIOR:
-		for x in [423,846]:
-			g.draw_line(Vector2(x,626),Vector2(x,696),SEPARATOR,1)
+	if g.screen == g.Screen.TINT:
+		title(g,"Затемнение  %d%%" % g.vehicle.darkness,156,667,24,GOLD)
 	if g.screen == g.Screen.SUSPENSION:
 		for i in range(2):
 			var y := 609+i*67

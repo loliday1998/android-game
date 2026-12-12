@@ -15,8 +15,14 @@ const PARTS := [
 ]
 
 
-static func options(slot: String) -> Array:
-	var choices := PARTS.filter(func(part): return part.slot == slot and ResourceLoader.exists(part.png))
+const CLASSIC := [
+	{"id":"front_classic","name":"Штатный","slot":"front","png":"res://assets/cars/vaz_2107/front.png","offset":Vector2(1801,468)},
+	{"id":"rear_classic","name":"Штатный","slot":"rear","png":"res://assets/cars/vaz_2107/rear.png","offset":Vector2(65,466)}
+]
+
+
+static func options(slot: String, classic := false) -> Array:
+	var choices := (CLASSIC if classic else PARTS).filter(func(part): return part.slot == slot and ResourceLoader.exists(part.png))
 	var empty := {"id": "none", "name": "Снять", "slot": slot, "png": "", "offset": Vector2.ZERO}
 	if slot == "skirt":
 		empty.name = "Без накладки"
@@ -26,8 +32,8 @@ static func options(slot: String) -> Array:
 	return choices
 
 
-static func lookup(slot: String, id: String) -> Dictionary:
-	for part in options(slot):
+static func lookup(slot: String, id: String, classic := false) -> Dictionary:
+	for part in options(slot,classic):
 		if part.id == id:
 			return part
-	return options(slot)[0]
+	return options(slot,classic)[0]

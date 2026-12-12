@@ -1,15 +1,20 @@
 extends RefCounted
 
+const Fleet = preload("res://cars/fleet.gd")
+
 const Car = preload("res://cars/stock_21099.gd")
 const Engines = preload("res://cars/engines.gd")
 const MASS := Car.CURB_KG + Car.DRIVER_KG
 const RADIUS := Car.ROLLING_RADIUS
 const GRAVITY := 9.81
 const AXLE_MASS := Car.AXLE_INERTIA / (RADIUS * RADIUS)
-const ROAD_MASS := MASS + AXLE_MASS # Rear wheels always roll with the road.
+const ROAD_MASS := MASS + AXLE_MASS # Non-driven wheels always roll with the road.
 const RPM_PER_RAD := 60.0 / TAU
 
 const Powertrain = preload("res://cars/powertrain.gd")
+var profile: Dictionary = Fleet.CARS[Fleet.FIRST]
+var mass := MASS
+var road_mass := ROAD_MASS
 var motor := Powertrain.new()
 var tyre_grip := 1.0
 var engine := Engines.specs(Engines.STOCK)
@@ -25,13 +30,16 @@ var speed := 0.0
 var meters := 0.0
 var finish := -1.0
 var shift_delay := 0.0
-# Front tyre surface speed above road speed (m/s) and accumulated extra travel.
+# Driven tyre surface speed above road speed (m/s) and accumulated extra travel.
 var slip_speed := 0.0
 var spin_meters := 0.0
 
 
 func configure(cfg: ConfigFile) -> void:
 	var setup := Powertrain.Parts.snapshot(cfg)
+	profile = Fleet.CARS[setup.car]
+	mass = profile.kg + Car.DRIVER_KG
+	road_mass = mass + AXLE_MASS
 	motor = Powertrain.new(setup)
 	engine_id = setup.engine
 	tyre_grip = Powertrain.Parts.Tyres.SETS[setup.tyres].grip
@@ -65,12 +73,15 @@ func rev(dt: float, gas: bool) -> void:
 	engine_load = 0.55 if gas else 0.0
 
 
-func _front_limit(resistance: float) -> float:
-	# Solve F = mu * (static front load - M * acceleration * h / wheelbase)
-	# with acceleration = (F - resistance) / ROAD_MASS.
+func _drive_limit(resistance: float) -> float:
+	# Solve F = mu * (static driven load ± M * acceleration * h / wheelbase)
+	# with acceleration = (F - resistance) / road_mass.
 	var mu := tyre_grip * lerpf(Car.GRIP, Car.SLIDING_GRIP, smoothstep(0, 2.0, slip_speed))
-	var transfer := MASS / ROAD_MASS * Car.CG_HEIGHT / Car.WHEELBASE
-	return mu * (MASS * GRAVITY * Car.FRONT_WEIGHT + transfer * resistance) / (1.0 + mu * transfer)
+	var share: float = 1.0 - profile.front_share if profile.rear else profile.front_share
+	var transfer: float = mass / road_mass * profile.cg / profile.base
+	if profile.rear:
+		transfer = -transfer
+	return mu * (mass * GRAVITY * share + transfer * resistance) / (1.0 + mu * transfer)
 
 
 func advance(dt: float, elapsed: float, distance: float, gas: bool) -> void:
@@ -88,14 +99,14 @@ func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 	var axle := _driveline(dt, gas, ratio)
 	var drive := axle.x
 	var wheel_mass := axle.y
-	var resistance := MASS * GRAVITY * Car.ROLLING_COEFF
+	var resistance := mass * GRAVITY * Car.ROLLING_COEFF
 	resistance += 0.5 * Car.AIR_DENSITY * Car.DRAG_COEFF * Car.AREA * speed * speed
 	# Contact force needed to match wheel and road speeds at the end of this step.
-	# Excess drive torque accelerates the front wheels independently of the car.
-	var free_accel := slip_speed / dt + resistance / ROAD_MASS
-	var required := (drive + wheel_mass * free_accel) / (1.0 + wheel_mass / ROAD_MASS)
-	var contact := minf(required, _front_limit(resistance))
-	var acceleration := (contact - resistance) / ROAD_MASS
+	# Excess drive torque accelerates the driven wheels independently of the car.
+	var free_accel := slip_speed / dt + resistance / road_mass
+	var required := (drive + wheel_mass * free_accel) / (1.0 + wheel_mass / road_mass)
+	var contact := minf(required, _drive_limit(resistance))
+	var acceleration := (contact - resistance) / road_mass
 	var next_speed := maxf(0, speed + acceleration * dt)
 	var next_slip := 0.0
 	if contact < required:
@@ -115,7 +126,7 @@ func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 	rpm = minf(rpm, engine.limit)
 
 
-# Returns tangential driving force (N) and effective front rotating mass (kg).
+# Returns tangential driving force (N) and effective driven rotating mass (kg).
 func _driveline(dt: float, gas: bool, ratio: float) -> Vector2:
 	var coupled := shaft_rpm(gear)
 	var wheel_mass := AXLE_MASS

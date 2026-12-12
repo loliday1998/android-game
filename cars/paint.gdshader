@@ -4,6 +4,7 @@ uniform sampler2D panels : filter_linear_mipmap, repeat_disable;
 uniform int paint = 0;
 uniform vec4 base : source_color;
 uniform float reference = 0.0;
+uniform vec2 hubs = vec2(465.0,1659.0);
 uniform bool fenders = false;
 
 varying vec3 lighting;
@@ -17,7 +18,7 @@ void fragment() {
 	if (fenders) {
 		// Redraw only the painted arch lips in front of the tyres.
 		vec2 p = UV / TEXTURE_PIXEL_SIZE;
-		float dx = min(abs(p.x - 465.0), abs(p.x - 1659.0));
+		float dx = min(abs(p.x - hubs.x), abs(p.x - hubs.y));
 		if (dx > 150.0 || p.y < 395.0 || p.y > 580.0 || coverage < 0.5) {
 			discard;
 		}

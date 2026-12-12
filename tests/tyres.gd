@@ -12,7 +12,7 @@ func race(factor: float) -> void:
 	for slip in [0.0, 3.0]:
 		game.player.slip_speed = slip
 		game.bot.slip_speed = slip
-		assert((game.player._front_limit(120) > game.bot._front_limit(120)) == (factor > 1))
+		assert((game.player._drive_limit(120) > game.bot._drive_limit(120)) == (factor > 1))
 	assert(game.vehicle.paint == 5 and game.vehicle.heights.front == -30)
 	assert(game.vehicle.equipped.front.id == "front_sport")
 	press("В гараж")

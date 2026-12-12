@@ -64,7 +64,7 @@ func transact(g, buy: bool) -> void:
 func boost(g, delta: float) -> void:
 	var next := copy_config(g)
 	var id: String = setup.ids.turbo
-	next.set_value("setup",id,clampf(snappedf(setup.target+delta,0.05),0.05,P.ITEMS.turbo[id].max_bar))
+	next.set_value(P.Fleet.section(next,"setup"),id,clampf(snappedf(setup.target+delta,0.05),0.05,P.ITEMS.turbo[id].max_bar))
 	commit(g,next)
 
 
@@ -103,7 +103,7 @@ func draw(g) -> void:
 	frame(g,806,417)
 	g.draw_style_box(g.panel(PANEL),Rect2(820,89,446,613))
 	var item: Dictionary = P.ITEMS[slot][selected]
-	V.title(g,"ВАЗ-2111   /   1.5i",144,117,23,GOLD)
+	V.title(g,P.Engines.specs(setup.engine).name,144,117,23,GOLD)
 	var status := "Установлено" if selected == setup.ids[slot] else ("В наличии" if P.owned(g.records,slot,selected) else "В продаже")
 	V.title(g,item.title,1043,155,31)
 	g.caption("%s   ·   %s" % [status,Shop.rubles(item.price)],1043,199,22,GOLD)
@@ -169,18 +169,18 @@ func draft() -> Array:
 	var values := []
 	for i in 6:
 		var v := value(i)
-		values.append(v if v == P.factory()[i] else snappedf(v,0.01))
+		values.append(v if v == P.factory(setup.car)[i] else snappedf(v,0.01))
 	return values
 
 
 func apply_ratios(g, reset: bool) -> void:
-	var values := P.factory() if reset else draft()
+	var values := P.factory(setup.car) if reset else draft()
 	if not P.valid(values):
 		message = "Проверьте диапазоны и порядок 1 > 2 > 3 > 4 > 5"
 		g.queue_redraw()
 		return
 	var next := copy_config(g)
-	next.set_value("setup","ratios",values)
+	next.set_value(P.Fleet.section(next,"setup"),"ratios",values)
 	commit(g,next)
 
 

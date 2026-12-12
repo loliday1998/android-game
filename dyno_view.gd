@@ -24,8 +24,8 @@ func choose(g, number: int) -> void:
 func measure(g, stock: bool) -> void:
 	var cfg = ConfigFile.new()
 	cfg.parse(g.records.encode_to_text())
-	var run := D.pull(P.snapshot(ConfigFile.new() if stock else cfg),gear)
-	cfg.set_value("dyno",key("stock" if stock else "last"),run)
+	var run := D.pull(P.snapshot(P.Fleet.stock(P.Fleet.active(cfg)) if stock else cfg),gear)
+	cfg.set_value(P.Fleet.section(cfg,"dyno"),key("stock" if stock else "last"),run)
 	if cfg.save(g.save_path) == OK:
 		g.records = cfg
 		message = "Сток сохранён" if stock else "Замер сохранён"
@@ -35,8 +35,8 @@ func measure(g, stock: bool) -> void:
 
 
 func controls(g) -> void:
-	reference = g.records.get_value("dyno",key("stock"),{})
-	last = g.records.get_value("dyno",key("last"),{})
+	reference = g.records.get_value(P.Fleet.section(g.records,"dyno"),key("stock"),{})
+	last = g.records.get_value(P.Fleet.section(g.records,"dyno"),key("last"),{})
 	for i in 5:
 		g.control(str(i+1),Rect2(24+i*97,408,89,61),"tab",choose.bind(g,i+1),gear==i+1)
 	g.control("Замер стока",Rect2(23,497,479,72),"choice",measure.bind(g,true))

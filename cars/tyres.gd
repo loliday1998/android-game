@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Fleet = preload("res://cars/fleet.gd")
+
 const INITIAL_BALANCE := 5000
 const SETS := {
 	"stock": {"title": "Штатные", "price": 0, "grip": 1.0, "image": preload("res://assets/garage/tyre-0.webp")},
@@ -12,18 +14,18 @@ static func balance(cfg: ConfigFile) -> int:
 
 
 static func owned(cfg: ConfigFile, id: String) -> bool:
-	return id == "stock" or cfg.get_value("tyres", id, false)
+	return id == "stock" or cfg.get_value(Fleet.section(cfg,"tyres"), id, false)
 
 
 static func installed(cfg: ConfigFile) -> String:
-	var id: String = cfg.get_value("vaz_21099", "tyres", "stock")
+	var id: String = cfg.get_value(Fleet.active(cfg), "tyres", "stock")
 	return id if SETS.has(id) and owned(cfg, id) else "stock"
 
 
 static func purchase(cfg: ConfigFile, id: String) -> String:
 	if owned(cfg, id):
 		return ""
-	return pay(cfg,"tyres",id,SETS[id].price)
+	return pay(cfg,Fleet.section(cfg,"tyres"),id,SETS[id].price)
 
 
 static func pay(cfg: ConfigFile, section: String, id: String, price: int) -> String:

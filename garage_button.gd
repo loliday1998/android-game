@@ -40,11 +40,44 @@ func plate(rect: Rect2, top: Color, bottom: Color, border: Color, lit: bool) -> 
 func _draw() -> void:
 	var hot := active or button_pressed
 	var c := AMBER if hot else Color("f2efeb")
+	if disabled: c = Color("747478")
 	var font_size := 25
 	var label := text
 	var y := size.y/2 + 9
 	var x := 0.0
 	match kind:
+		"model", "rim":
+			plate(Rect2(Vector2.ZERO,size),Color("303137"),DARK_CARD,AMBER if hot else Color("48484c"),hot)
+			if kind == "rim":
+				draw_texture_rect(preview,Rect2(size.x/2-39,6,78,78),false)
+				font_size = 19
+				y = 106
+			else:
+				draw_string(face,Vector2(0,83),status,HORIZONTAL_ALIGNMENT_CENTER,size.x,21,c)
+				y = 46
+		"pin":
+			var p := Vector2(112,32)
+			draw_line(p,p+Vector2(0,64),AMBER,3)
+			draw_circle(p+Vector2(0,66),9,AMBER)
+			draw_circle(p+Vector2(0,66),4,DARK_CARD)
+			plate(Rect2(0,0,224,64),Color("292a30"),DARK_CARD,AMBER,true)
+			p.x = 34
+			if status == "flag":
+				draw_line(p+Vector2(-12,17),p+Vector2(-12,-15),AMBER,3)
+				for i in 12:
+					if (i%4 + floori(i/4.0))%2 == 0:
+						draw_rect(Rect2(p+Vector2(-11+i%4*7,-15+floori(i/4.0)*7),Vector2(7,7)),AMBER)
+			elif status == "home":
+				draw_polyline([p+Vector2(-15,14),p+Vector2(-15,-6),p+Vector2(0,-15),p+Vector2(15,-6),p+Vector2(15,14)],AMBER,3,true)
+				for i in 3:
+					draw_line(p+Vector2(-9,1+i*6),p+Vector2(9,1+i*6),AMBER,3)
+			else:
+				draw_arc(p+Vector2(-8,-7),9,0,TAU,32,AMBER,4,true)
+				draw_line(p,p+Vector2(15,15),AMBER,5,true)
+				draw_line(p+Vector2(9,10),p+Vector2(14,5),AMBER,4,true)
+			y = 40
+			x = 22
+			font_size = 23
 		"tyre":
 			plate(Rect2(Vector2.ZERO,size),Color("2c2d30"),DARK_CARD,AMBER if hot else Color("48484c"),hot)
 			var dims := preview.get_size() * (105.0 / preview.get_height())

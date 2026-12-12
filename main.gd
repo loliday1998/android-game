@@ -1,5 +1,8 @@
 extends Node2D
 
+const Fleet = preload("res://cars/fleet.gd")
+var city := preload("res://city.gd").new()
+
 const Garage = preload("res://garage_view.gd")
 const GarageButton = preload("res://garage_button.gd")
 const Tyres = preload("res://cars/tyres.gd")
@@ -23,7 +26,7 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := View.GAS
 const UP := View.UP
 const DOWN := View.DOWN
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT }
 
 var sound := preload("res://audio/sound.gd").new()
 var last_up := false
@@ -94,9 +97,11 @@ func start() -> void:
 
 
 func equip(slot: String, id: String) -> void:
+	if Catalog.lookup(slot,id,vehicle.classic).id != id:
+		return
 	if vehicle.equipped[slot].id != id:
 		sound.play("part")
-	records.set_value("vaz_21099", slot, id)
+	records.set_value(Fleet.active(records), slot, id)
 	save_failed = records.save(save_path) != OK
 	vehicle.configure(records)
 	show_screen(Screen.TUNING)
@@ -133,9 +138,10 @@ func select_slot(slot: String) -> void:
 func kit_controls() -> void:
 	var slots := ["front","rear","skirt"]
 	var titles := ["Передний бампер","Задний бампер","Порог"]
-	for i in range(3):
-		control(titles[i],Rect2(160+322*i,540,315,60),"tab",select_slot.bind(slots[i]),kit_slot==slots[i])
-	var choices := Catalog.options(kit_slot)
+	var count := 2 if vehicle.classic else 3
+	for i in count:
+		control(titles[i],Rect2(640-161*count+322*i,540,315,60),"tab",select_slot.bind(slots[i]),kit_slot==slots[i])
+	var choices := Catalog.options(kit_slot,vehicle.classic)
 	var pitch := 1050.0/choices.size()
 	for i in range(choices.size()):
 		var part: Dictionary = choices[i]
@@ -144,7 +150,7 @@ func kit_controls() -> void:
 
 
 func set_paint(index: int) -> void:
-	records.set_value("vaz_21099", "paint", index)
+	records.set_value(Fleet.active(records), "paint", index)
 	save_failed = records.save(save_path) != OK
 	vehicle.configure(records)
 	show_screen(Screen.PAINT)
@@ -153,7 +159,7 @@ func set_paint(index: int) -> void:
 func set_height(value: float, slot: String) -> void:
 	vehicle.heights[slot] = int(value)
 	vehicle.stance()
-	records.set_value("vaz_21099", slot + "_mm", int(value))
+	records.set_value(Fleet.active(records), slot + "_mm", int(value))
 	save_failed = records.save(save_path) != OK
 	queue_redraw()
 
@@ -167,10 +173,10 @@ func reset_height() -> void:
 func height_slider(slot: String, y: int) -> void:
 	var slider := HSlider.new()
 	slider.name = slot + "_slider"
-	slider.min_value = -50
-	slider.max_value = 25
-	slider.step = 5
-	slider.value = vehicle.heights[slot]
+	slider.min_value = 0 if slot=="tint" else -50
+	slider.max_value = 100 if slot=="tint" else 25
+	slider.step = 1 if slot=="tint" else 5
+	slider.value = vehicle.darkness if slot=="tint" else vehicle.heights[slot]
 	slider.position = Vector2(308, y-31)
 	slider.size = Vector2(329,31)
 	slider.scale = Vector2(2,2)
@@ -181,8 +187,35 @@ func height_slider(slot: String, y: int) -> void:
 		slider.add_theme_stylebox_override(key,style)
 	for key in ["grabber","grabber_highlight"]:
 		slider.add_theme_icon_override(key,preload("res://assets/garage/knob.svg"))
-	slider.value_changed.connect(set_height.bind(slot))
+	slider.value_changed.connect(set_tint if slot=="tint" else set_height.bind(slot))
 	add_child(slider)
+
+
+func set_tint(value: float) -> void:
+	vehicle.tint(int(value))
+	records.set_value(Fleet.active(records),"tint",vehicle.darkness)
+	save_failed = records.save(save_path) != OK
+	queue_redraw()
+
+
+func set_rim(index: int) -> void:
+	records.set_value(Fleet.active(records),"rim",index)
+	save_failed = records.save(save_path) != OK
+	vehicle.configure(records)
+	show_screen(Screen.RIMS)
+
+
+func owned_cars() -> Array:
+	return Fleet.CARS.keys().filter(func(id): return Fleet.owned(records,id))
+
+
+func cycle(step: int) -> void:
+	var ids := owned_cars()
+	var index := posmod(ids.find(Fleet.active(records))+step,ids.size())
+	records.set_value("garage","active",ids[index])
+	save_failed = records.save(save_path) != OK
+	vehicle.configure(records)
+	show_screen(Screen.GARAGE_VIEW)
 
 
 func update_vehicle() -> void:
@@ -194,12 +227,22 @@ func update_vehicle() -> void:
 	elif screen == Screen.SUSPENSION:
 		vehicle.modulate = Color("d7e1eb")
 	rival.visible = screen == Screen.RACE
-	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.EXTERIOR, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.TECH, Screen.RACE]
+	vehicle.visible = screen in [Screen.GARAGE_VIEW, Screen.EXTERIOR, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.TECH, Screen.RACE, Screen.RIMS, Screen.TINT]
+	if screen == Screen.DEALER:
+		vehicle.visible = not city.selected.is_empty()
+		if vehicle.visible:
+			vehicle.configure(Fleet.stock(city.selected))
+			vehicle.scale = Vector2.ONE * 0.39
+			vehicle.position = Vector2(422,482) - Vector2(1024,723)*0.39
+			vehicle.roll(0)
+		return
 	if screen == Screen.RACE:
 		var gap := bot.meters - player.meters
 		var nose := View.nose(gap)
 		vehicle.scale = Vector2.ONE * 0.236
 		var front := 2036 if vehicle.equipped.front.id != "none" else 1970
+		if vehicle.classic:
+			front = 1979 if vehicle.equipped.front.id != "none" else 1954
 		vehicle.position = Vector2(nose - front * vehicle.scale.x, 235)
 		rival.position = Vector2(nose + gap * View.UNIT - 2036 * rival.scale.x, 108)
 		rival.roll(bot.meters, bot.spin_meters)
@@ -262,6 +305,8 @@ func volume_labels() -> void:
 func show_screen(next: Screen) -> void:
 	if screen == Screen.RACE or screen == Screen.RESULT:
 		sound.stop(next == Screen.RESULT)
+	if screen == Screen.DEALER and next != Screen.DEALER:
+		vehicle.configure(records)
 	screen = next
 	pedals.clear()
 	update_vehicle()
@@ -273,12 +318,18 @@ func show_screen(next: Screen) -> void:
 	var garage := show_screen.bind(Screen.GARAGE_VIEW)
 	var select := show_screen.bind(Screen.SELECT)
 	match screen:
+		Screen.CITY, Screen.DEALER:
+			city.controls(self)
 		Screen.SETTINGS:
 			volume_menu()
 			button("Назад", Rect2(490, 547, 300, 78), garage)
 		Screen.GARAGE_VIEW:
 			var run := Workshop.D.pull(Workshop.P.snapshot(records),4)
 			garage_ps = roundi(run.peaks[0].y / Racer.Car.EFFICIENCY)
+			control("Город",Rect2(535,4,210,53),"reset",show_screen.bind(Screen.CITY))
+			for step in [-1,1]:
+				control("‹" if step<0 else "›",Rect2(18 if step<0 else 1174,278,88,94),
+					"choice",cycle.bind(step)).disabled = owned_cars().size()<2
 			control("Настройки",Rect2(1090,0,180,61),"settings",show_screen.bind(Screen.SETTINGS))
 			control("Внешний тюнинг",Rect2(24,618,420,82),"nav",show_screen.bind(Screen.EXTERIOR))
 			control("Тюнинг",Rect2(465,618,340,82),"nav",open_category.bind(category))
@@ -293,13 +344,24 @@ func show_screen(next: Screen) -> void:
 			categories[category].controls(self)
 		Screen.EXTERIOR:
 			control("Назад",Rect2(0,0,94,62),"back",garage)
-			control("Обвес",Rect2(12,614,400,90),"menu",select_slot.bind("front"))
-			control("Посадка",Rect2(435,614,400,90),"menu",show_screen.bind(Screen.SUSPENSION))
-			control("Покраска",Rect2(858,614,400,90),"menu",show_screen.bind(Screen.PAINT))
-		Screen.TUNING, Screen.PAINT, Screen.SUSPENSION:
+			var tabs := {"Обвес":Screen.TUNING,"Посадка":Screen.SUSPENSION,"Покраска":Screen.PAINT,
+				"Тонировка":Screen.TINT,"Диски":Screen.RIMS}
+			var x := 16
+			kit_slot = "front"
+			for title in tabs:
+				control(title,Rect2(x,618,240,82),"tab",show_screen.bind(tabs[title]))
+				x += 252
+		Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.RIMS, Screen.TINT:
 			control("Назад",Rect2(0,0,94,62),"back",show_screen.bind(Screen.EXTERIOR))
 			if screen == Screen.TUNING:
 				kit_controls()
+			elif screen == Screen.RIMS:
+				for i in vehicle.RIMS.size():
+					var btn := control(vehicle.RIMS[i],Rect2(17+i*209,590,199,116),"rim",set_rim.bind(i),vehicle.rim==i)
+					btn.preview = vehicle.wheel_texture(i)
+			elif screen == Screen.TINT:
+				height_slider("tint",658)
+				control("Сбросить",Rect2(1014,620,242,80),"reset",func(): set_tint(0); show_screen(Screen.TINT))
 			elif screen == Screen.PAINT:
 				var order := [0,3,1,2,4,5]
 				for i in range(order.size()):
@@ -407,13 +469,16 @@ func caption(value: String, x: float, y: float, size: int, color := Color.WHITE)
 
 
 func _draw() -> void:
+	if screen in [Screen.CITY,Screen.DEALER]:
+		city.draw(self)
+		return
 	if screen == Screen.TECH:
 		categories[category].draw(self)
 		return
 	if screen == Screen.SETTINGS:
 		volume_labels()
 		return
-	if screen in [Screen.GARAGE_VIEW, Screen.EXTERIOR, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.SELECT]:
+	if screen in [Screen.GARAGE_VIEW, Screen.EXTERIOR, Screen.TUNING, Screen.PAINT, Screen.SUSPENSION, Screen.SELECT, Screen.TINT, Screen.RIMS]:
 		if screen == Screen.SELECT:
 			draw_texture(Garage.NIGHT, Vector2.ZERO)
 			draw_style_box(panel(INK), Rect2(300, 70, 680, 572))

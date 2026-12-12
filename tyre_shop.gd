@@ -29,7 +29,7 @@ func apply(g, id: String, buying: bool) -> void:
 	if buying:
 		message = Tyres.purchase(next, id)
 	else:
-		next.set_value("vaz_21099", "tyres", id)
+		next.set_value(Tyres.Fleet.active(next), "tyres", id)
 	if message.is_empty():
 		if next.save(g.save_path) == OK:
 			g.records = next
