@@ -81,6 +81,9 @@ static func track(g) -> void:
 	elif g.bot.finish >= 0:
 		info = "Соперник финишировал"
 	g.draw_style_box(g.panel(Color("#121721e5")), Rect2(960, 18, 296, 52))
+	if g.player.motor.setup.target > 0:
+		g.draw_style_box(g.panel(Color("12161dec")),Rect2(216,18,181,54))
+		g.caption("%.2f бар" % g.player.motor.boost,306,54,24,AMBER)
 	g.caption(info, 1108, 52, 21, AMBER)
 
 

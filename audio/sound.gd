@@ -18,9 +18,40 @@ var clips := {}
 var motors := []
 var tires: AudioStreamPlayer
 var stage := 0
+var whistle: AudioStreamPlayer
+var dump: AudioStreamPlayer
+var armed := false
+
+
+# Original synthetic periodic compressor tone and a short filtered air release.
+func turbo_clip(looping: bool) -> AudioStreamWAV:
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = 22050
+	var frames := 4410
+	var data := PackedByteArray()
+	data.resize(frames*2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2111
+	var previous := 0.0
+	for i in frames:
+		var t := float(i)/frames
+		var sample := sin(TAU*280*t)*0.65 + sin(TAU*560*t)*0.14
+		if not looping:
+			var noise := rng.randf_range(-1,1)
+			sample = (noise-previous)*0.45*sin(PI*t)*exp(-2*t)
+			previous = noise
+		data.encode_s16(i*2,roundi(sample*32767))
+	stream.data = data
+	if looping:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_end = frames
+	return stream
 
 
 func _ready() -> void:
+	whistle = channel(turbo_clip(true),"Engines",0)
+	dump = channel(turbo_clip(false),"Engines",0.15)
 	for cue in CLIPS:
 		var bus := "UI" if cue in ["click", "part"] else "Effects"
 		clips[cue] = channel(CLIPS[cue][0], bus, CLIPS[cue][1])
@@ -59,8 +90,14 @@ func begin(player: Racer, bot: Racer) -> void:
 			voice.pitch_scale = car.rpm / layer[0]
 			voice.play()
 			voices.append(voice)
+		var overtone = null
+		if car.motor.muffler.harmonic > 0:
+			overtone = channel(layers[1][1],"Engines",0)
+			overtone.play()
 		motors.append({"car": car, "layers": layers, "voices": voices, "rpm": car.rpm,
-			"gain": 0.0, "level": 0.31 if car == player else 0.115})
+			"overtone":overtone, "gain": 0.0, "level": 0.31 if car == player else 0.115})
+	if player.motor.setup.target > 0:
+		whistle.play()
 	tires.pitch_scale = 1.0
 	tires.volume_linear = 0
 	tires.play()
@@ -69,7 +106,14 @@ func begin(player: Racer, bot: Racer) -> void:
 
 
 func stop(keep_finish := false) -> void:
+	armed = false
+	whistle.stop()
+	whistle.volume_linear = 0
+	dump.stop()
 	for motor in motors:
+		if motor.overtone:
+			motor.overtone.stop()
+			motor.overtone.queue_free()
 		for voice in motor.voices:
 			voice.stop()
 			voice.queue_free()
@@ -94,7 +138,10 @@ func update(dt: float, elapsed: float) -> void:
 			power = 0.54 + 0.32 * sin(elapsed * TAU * 11)
 		if car.finish >= 0:
 			power = 0
-		motor.gain = lerpf(motor.gain, power * motor.level, 1.0 - exp(-dt * 20))
+		motor.gain = lerpf(motor.gain, power * motor.level * car.motor.muffler.gain, 1.0 - exp(-dt * 20))
+		if motor.overtone:
+			motor.overtone.pitch_scale = motor.rpm * 1.5 / motor.layers[1][0]
+			motor.overtone.volume_linear = motor.gain * car.motor.muffler.harmonic
 		var mid: float = motor.layers[1][0]
 		var low := 1.0 - smoothstep(motor.layers[0][0], mid, motor.rpm)
 		var high := smoothstep(mid, motor.layers[2][0], motor.rpm)
@@ -104,6 +151,17 @@ func update(dt: float, elapsed: float) -> void:
 			voice.pitch_scale = motor.rpm / motor.layers[i][0]
 			voice.volume_linear = weights[i] * motor.gain
 	var driver: Racer = motors[0].car
+	if whistle.playing:
+		var turbo := driver.motor
+		whistle.pitch_scale = 0.35 + turbo.shaft_fraction()*1.25
+		whistle.volume_linear = 0 if driver.finish >= 0 else 0.045*turbo.shaft_fraction()*turbo.boost
+		if driver.engine_load > 0 and turbo.boost > 0.16:
+			armed = true
+		elif armed and driver.engine_load == 0:
+			armed = false
+			if not driver.limiting and driver.finish < 0 and turbo.kit.dump:
+				dump.play()
+				played.emit("dump")
 	var road := 0.0 if driver.finish >= 0 else minf(driver.speed / 55.0, 1.0)
 	# Reuse the rolling-noise loop for scrub. Slip is measured in m/s.
 	var scrub := 0.0 if driver.finish >= 0 else smoothstep(0.0, 6.0, driver.slip_speed)

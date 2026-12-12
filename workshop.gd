@@ -1,0 +1,213 @@
+extends RefCounted
+
+const P = preload("res://cars/parts.gd")
+const D = preload("res://cars/dyno.gd")
+const V = preload("res://garage_view.gd")
+const Shop = preload("res://tyre_shop.gd")
+const GOLD := V.GOLD
+const SOFT := Color("bdc4d0")
+const ICE := Color("69e2ec")
+const PANEL := Color("1d2027")
+var message := ""
+var slot := "turbo"
+var selected := "t15"
+var setup := {}
+var fields := []
+
+
+func _init(initial := "turbo") -> void:
+	slot = initial
+	selected = P.ITEMS[slot].keys()[1]
+
+
+static func frame(g, width: int, height: int) -> void:
+	g.draw_rect(Rect2(0,0,1280,720),Color("0e1015"))
+	g.draw_texture_rect(V.NIGHT,Rect2(0,70,width,height),false)
+	g.draw_rect(Rect2(0,70,width,height),Color(0.06,0.07,0.1,0.26))
+	g.draw_rect(Rect2(0,0,1280,70),V.DARK)
+	V.title(g,"Тюнинг",206,48,36)
+	g.draw_style_box(g.panel(Color("242427")),Rect2(1045,8,212,54))
+	V.title(g,Shop.rubles(P.Tyres.balance(g.records)),1151,45,29,GOLD)
+	g.draw_line(Vector2(0,70),Vector2(1280,70),Color("8c622e"),2)
+
+
+func choose(g, key: String, id: String) -> void:
+	slot = key
+	selected = id
+	message = ""
+	g.show_screen(g.Screen.TECH)
+
+
+func commit(g, next: ConfigFile) -> void:
+	if message.is_empty():
+		if next.save(g.save_path) != OK:
+			message = "Ошибка сохранения"
+		else:
+			g.records = next
+			g.sound.play("part")
+	g.show_screen(g.Screen.TECH)
+
+
+func copy_config(g) -> ConfigFile:
+	var next := ConfigFile.new()
+	next.parse(g.records.encode_to_text())
+	message = ""
+	return next
+
+
+func transact(g, buy: bool) -> void:
+	var next := copy_config(g)
+	message = P.change(next,slot,selected,buy)
+	commit(g,next)
+
+
+func boost(g, delta: float) -> void:
+	var next := copy_config(g)
+	var id: String = setup.ids.turbo
+	next.set_value("setup",id,clampf(snappedf(setup.target+delta,0.05),0.05,P.ITEMS.turbo[id].max_bar))
+	commit(g,next)
+
+
+func controls(g) -> void:
+	setup = P.snapshot(g.records)
+	var gearbox := slot == "box"
+	var x := 22
+	if not gearbox:
+		for key in ["intake","exhaust","muffler","turbo"]:
+			g.control(P.SLOTS[key],Rect2(x,508,184,68),"tab",choose.bind(g,key,P.ITEMS[key].keys()[1]),slot==key)
+			x += 193
+		if slot == "turbo" and setup.target > 0:
+			g.control("−",Rect2(850,419,74,62),"tab",boost.bind(g,-0.05))
+			g.control("+",Rect2(1163,419,74,62),"tab",boost.bind(g,0.05))
+	else:
+		ratio_controls(g)
+	x = 22
+	for id in P.ITEMS[slot]:
+		var label: String = P.ITEMS[slot][id].title
+		var width := 250 if gearbox else 378
+		g.control(label,Rect2(x,397 if gearbox else 603,width,80),"choice",choose.bind(g,slot,id),id==selected)
+		x += width+10
+	var buying := not P.owned(g.records,slot,selected)
+	var action := "Купить за "+Shop.rubles(P.ITEMS[slot][selected].price) if buying else "Установить"
+	if selected == setup.ids[slot]:
+		action = "Установлено"
+	var rect := Rect2(33,600,488,80) if gearbox else Rect2(845,600,398,80)
+	var btn = g.control(action,rect,"action",transact.bind(g,buying))
+	btn.disabled = selected == setup.ids[slot]
+
+
+func draw(g) -> void:
+	if slot == "box":
+		draw_box(g)
+		return
+	frame(g,806,417)
+	g.draw_style_box(g.panel(PANEL),Rect2(820,89,446,613))
+	var item: Dictionary = P.ITEMS[slot][selected]
+	V.title(g,"ВАЗ-2111   /   1.5i",144,117,23,GOLD)
+	var status := "Установлено" if selected == setup.ids[slot] else ("В наличии" if P.owned(g.records,slot,selected) else "В продаже")
+	V.title(g,item.title,1043,155,31)
+	g.caption("%s   ·   %s" % [status,Shop.rubles(item.price)],1043,199,22,GOLD)
+	g.draw_line(Vector2(850,227),Vector2(1236,227),Color("454750"),2)
+	var detail: Array
+	match slot:
+		"turbo":
+			detail = ["Турбоколлектор в комплекте","Диапазон  0,05 – %.2f бар" % item.max_bar] if item.max_bar else ["Без наддува","Обычный коллектор"]
+			if setup.target > 0:
+				g.caption("Целевой наддув",1043,390,24,SOFT)
+				V.title(g,"%.2f бар" % setup.target,1043,461,30,GOLD)
+		"intake":
+			detail = ["Сопротивление впуска","Коэффициент  %.3f" % item.loss]
+		"exhaust":
+			detail = ["Противодавление выпуска","Атмо  %.3f  /  Турбо  %.3f" % [item.loss,item.turbo_loss]]
+		"muffler":
+			detail = ["Громкость ×%.2f  ·  %s" % [item.gain,"яркий" if item.harmonic else "мягкий"],"Сопротивление  %.3f" % item.loss]
+	for i in detail.size():
+		g.caption(detail[i],1043,280+i*40,24,SOFT)
+	g.caption(message if message else "Сейчас: "+P.ITEMS[slot][setup.ids[slot]].title,1043,556,21,Color.CORAL if message else SOFT)
+
+
+func ratio_controls(g) -> void:
+	fields.clear()
+	if not P.ITEMS.box[setup.ids.box].adjustable:
+		return
+	for i in 6:
+		var y := 174+i*65
+		var field := LineEdit.new()
+		field.text = ("%.3f" if i < 5 else "%.2f") % setup.ratios[i]
+		field.position = Vector2(753,y)
+		field.size = Vector2(104,54)
+		field.expand_to_text_length = false
+		field.custom_minimum_size = Vector2.ZERO
+		field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER_DECIMAL
+		field.select_all_on_focus = true
+		field.add_theme_constant_override("minimum_character_width",3)
+		field.add_theme_font_size_override("font_size",24)
+		field.text_changed.connect(func(_value): message = ""; g.queue_redraw())
+		g.add_child(field)
+		fields.append(field)
+		g.control("−",Rect2(688,y,58,54),"tab",adjust.bind(g,i,-1))
+		g.control("+",Rect2(864,y,58,54),"tab",adjust.bind(g,i,1))
+	g.control("Сбросить",Rect2(579,616,273,66),"choice",apply_ratios.bind(g,true))
+	g.control("Применить",Rect2(870,616,370,66),"action",apply_ratios.bind(g,false))
+
+
+func value(i: int) -> float:
+	var s: String = fields[i].text.replace(",",".")
+	return s.to_float() if s.is_valid_float() else 0.0
+
+
+func adjust(g, i: int, direction: int) -> void:
+	fields[i].text = "%.2f" % clampf(snappedf(value(i),0.01)+0.01*direction,P.LOW[i],P.HIGH[i])
+	message = ""
+	g.queue_redraw()
+
+
+func draft() -> Array:
+	if fields.is_empty():
+		return setup.ratios
+	var values := []
+	for i in 6:
+		var v := value(i)
+		values.append(v if v == P.factory()[i] else snappedf(v,0.01))
+	return values
+
+
+func apply_ratios(g, reset: bool) -> void:
+	var values := P.factory() if reset else draft()
+	if not P.valid(values):
+		message = "Проверьте диапазоны и порядок 1 > 2 > 3 > 4 > 5"
+		g.queue_redraw()
+		return
+	var next := copy_config(g)
+	next.set_value("setup","ratios",values)
+	commit(g,next)
+
+
+func draw_box(g) -> void:
+	frame(g,548,302)
+	g.draw_style_box(g.panel(PANEL),Rect2(556,88,709,614))
+	var editable := not fields.is_empty()
+	V.title(g,"Регулируемая КПП" if editable else "Штатная КПП",778,124,26)
+	var limit: float = P.Engines.specs(setup.engine).limit
+	g.caption("Отсечка  %d об/мин" % limit,1112,122,20,GOLD)
+	var values := draft()
+	var ok := P.valid(values)
+	for i in 6:
+		var y := 174+i*65
+		g.draw_line(Vector2(580,y-6),Vector2(1241,y-6),Color("353944"))
+		V.title(g,str(i+1) if i<5 else "ГП",622,y+26,23,GOLD)
+		g.caption("%.2f–%.2f" % [P.LOW[i],P.HIGH[i]],622,y+49,16,SOFT)
+		if not editable:
+			g.caption("%.3f" % values[i],802,y+36,25)
+		if ok and i<5:
+			g.caption("%.1f" % D.Motor.cutoff(values,i+1,limit),1013,y+36,24)
+			g.caption(str(roundi(limit*values[i+1]/values[i])) if i<4 else "—",1172,y+36,24,ICE)
+		if i == 5:
+			g.caption("Главная пара",1080,y+35,22,SOFT)
+	for i in 3:
+		g.caption(["Число","км/ч","Далее, об/мин"][i],[802,1013,1172][i],158,18,SOFT)
+	g.caption(message if message else ("Шаг 0,01   ·   Числа передач должны убывать" if editable else "Для настройки установите регулируемую КПП"),909,593,19,Color.CORAL if message else SOFT)
+	var status := "Установлена" if selected == setup.ids.box else ("В наличии" if P.owned(g.records,slot,selected) else "В продаже")
+	V.title(g,"%s   ·   %s" % [status,Shop.rubles(P.ITEMS.box[selected].price)],274,523,24,GOLD)
+	g.caption("5 передач и главная пара" if selected == "close" else "Заводские передаточные числа",274,565,22,SOFT)

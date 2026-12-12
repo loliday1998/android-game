@@ -9,6 +9,8 @@ const AXLE_MASS := Car.AXLE_INERTIA / (RADIUS * RADIUS)
 const ROAD_MASS := MASS + AXLE_MASS # Rear wheels always roll with the road.
 const RPM_PER_RAD := 60.0 / TAU
 
+const Powertrain = preload("res://cars/powertrain.gd")
+var motor := Powertrain.new()
 var tyre_grip := 1.0
 var engine := Engines.specs(Engines.STOCK)
 var engine_id := Engines.STOCK:
@@ -28,6 +30,13 @@ var slip_speed := 0.0
 var spin_meters := 0.0
 
 
+func configure(cfg: ConfigFile) -> void:
+	var setup := Powertrain.Parts.snapshot(cfg)
+	motor = Powertrain.new(setup)
+	engine_id = setup.engine
+	tyre_grip = Powertrain.Parts.Tyres.SETS[setup.tyres].grip
+
+
 func shift(direction: int) -> void:
 	var next := gear + direction
 	if finish < 0 and shift_delay <= 0 and next >= 1 and next <= Car.RATIOS.size():
@@ -43,11 +52,11 @@ func should_shift() -> bool:
 
 func road_rpm(number: int) -> float:
 	# Use road speed for shift prompts so spinning tyres cannot trigger an upshift.
-	return speed * Car.RATIOS[number - 1] * Car.FINAL_DRIVE * RPM_PER_RAD / RADIUS
+	return speed * motor.ratio(number) * RPM_PER_RAD / RADIUS
 
 
 func shaft_rpm(number: int) -> float:
-	return (speed + slip_speed) * Car.RATIOS[number - 1] * Car.FINAL_DRIVE * RPM_PER_RAD / RADIUS
+	return (speed + slip_speed) * motor.ratio(number) * RPM_PER_RAD / RADIUS
 
 
 func rev(dt: float, gas: bool) -> void:
@@ -75,7 +84,7 @@ func advance(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 
 
 func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
-	var ratio: float = Car.RATIOS[gear - 1] * Car.FINAL_DRIVE / RADIUS
+	var ratio: float = motor.ratio(gear) / RADIUS
 	var axle := _driveline(dt, gas, ratio)
 	var drive := axle.x
 	var wheel_mass := axle.y
@@ -113,6 +122,7 @@ func _driveline(dt: float, gas: bool, ratio: float) -> Vector2:
 	var torque := 0.0
 	engine_load = 0.0
 	if shift_delay > 0:
+		motor.step(engine,rpm,false,dt)
 		# Open clutch, synchronize to the new gear over the interruption.
 		rpm = lerpf(rpm, maxf(engine.idle, coupled), minf(dt / shift_delay, 1.0))
 		shift_delay = 0.0 if shift_delay <= dt + 1e-8 else shift_delay - dt
@@ -127,13 +137,12 @@ func _driveline(dt: float, gas: bool, ratio: float) -> Vector2:
 			rate = minf(rate, (rpm - bite) * 4.0)
 		rpm = move_toward(rpm, maxf(coupled, bite), dt * rate) if slipping else coupled
 		limiting = gas and coupled >= engine.limit - (engine.cut_hysteresis if limiting else 0.0)
-		if gas and not limiting:
-			torque = Engines.torque(engine, rpm)
-			engine_load = torque / engine.peak_nm
+		torque = motor.step(engine,rpm,gas and not limiting,dt)
+		engine_load = minf(1,torque / engine.peak_nm)
 		if slipping and gas:
 			# A revved flywheel releases angular momentum as the clutch takes up.
 			var inertia_torque: float = engine.inertia * (previous - rpm) / (dt * RPM_PER_RAD)
 			torque = clampf(torque + inertia_torque, 0, Car.CLUTCH_NM)
 		elif not slipping:
 			wheel_mass += engine.inertia * ratio * ratio
-	return Vector2(torque * ratio * Car.EFFICIENCY, wheel_mass)
+	return Vector2(motor.wheel_torque(torque,gear) / RADIUS, wheel_mass)

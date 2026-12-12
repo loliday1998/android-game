@@ -86,7 +86,7 @@ func _draw() -> void:
 			font_size = 30 if kind == "go" else 23
 		"choice", "reset":
 			plate(Rect2(Vector2.ZERO,size), Color("493420") if hot else Color("323135"), Color("171619"), AMBER if hot or kind=="reset" else Color("56555a"), hot)
-			if hot:
+			if hot and size.x > 320 and face.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x < size.x * 0.65:
 				var p := size * Vector2(0.88,0.5)
 				draw_polyline([p+Vector2(-11,0),p+Vector2(-3,8),p+Vector2(12,-10)],AMBER,4,true)
 			if kind == "reset":

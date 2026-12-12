@@ -4,7 +4,10 @@ const Garage = preload("res://garage_view.gd")
 const GarageButton = preload("res://garage_button.gd")
 const Tyres = preload("res://cars/tyres.gd")
 # Only registered categories appear in the technical shop.
-var categories := {"Шины": preload("res://tyre_shop.gd").new()}
+const Workshop = preload("res://workshop.gd")
+var categories := {"Двигатель": Workshop.new(), "КПП": Workshop.new("box"),
+	"Шины": preload("res://tyre_shop.gd").new(), "Дино-стенд": preload("res://dyno_view.gd").new()}
+var garage_ps := 78
 var category := "Шины"
 var kit_slot := "front"
 const View = preload("res://race_view.gd")
@@ -82,8 +85,7 @@ func choose(index: int) -> void:
 func start() -> void:
 	distance = LENGTHS[selected]
 	player = Racer.new()
-	player.tyre_grip = Tyres.SETS[Tyres.installed(records)].grip
-	player.engine_id = records.get_value("vaz_21099", "engine_id", player.engine_id)
+	player.configure(records)
 	bot = Racer.new()
 	elapsed = -3.0
 	save_failed = false
@@ -204,8 +206,10 @@ func update_vehicle() -> void:
 		vehicle.roll(player.meters, player.spin_meters)
 	else:
 		if screen == Screen.TECH:
-			vehicle.position = Vector2(32, 180)
-			vehicle.scale = Vector2.ONE * 0.42
+			var layout: Vector3 = {"Шины":Vector3(462,484,0.42),"Двигатель":Vector3(403,420,0.37),
+				"КПП":Vector3(274,322,0.25),"Дино-стенд":Vector3(263,302,0.233)}[category]
+			vehicle.scale = Vector2.ONE * layout.z
+			vehicle.position = Vector2(layout.x,layout.y) - Vector2(1024,723)*layout.z
 			vehicle.roll(0)
 			return
 		var scale_factor := 0.46
@@ -273,6 +277,8 @@ func show_screen(next: Screen) -> void:
 			volume_menu()
 			button("Назад", Rect2(490, 547, 300, 78), garage)
 		Screen.GARAGE_VIEW:
+			var run := Workshop.D.pull(Workshop.P.snapshot(records),4)
+			garage_ps = roundi(run.peaks[0].y / Racer.Car.EFFICIENCY)
 			control("Настройки",Rect2(1090,0,180,61),"settings",show_screen.bind(Screen.SETTINGS))
 			control("Внешний тюнинг",Rect2(24,618,420,82),"nav",show_screen.bind(Screen.EXTERIOR))
 			control("Тюнинг",Rect2(465,618,340,82),"nav",open_category.bind(category))
@@ -282,8 +288,8 @@ func show_screen(next: Screen) -> void:
 			if categories.size() > 1:
 				var x := 320
 				for key in categories:
-					control(key,Rect2(x,6,180,58),"tab",open_category.bind(key),category==key)
-					x += 190
+					control(key,Rect2(x,6,171,58),"tab",open_category.bind(key),category==key)
+					x += 178
 			categories[category].controls(self)
 		Screen.EXTERIOR:
 			control("Назад",Rect2(0,0,94,62),"back",garage)
