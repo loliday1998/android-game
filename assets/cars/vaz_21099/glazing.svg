@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="690" viewBox="0 0 2048 690">
+  <!-- Inside the near-side seals, including the cabin and far-side pillars. -->
+  <path fill="#030810" d="M440 269 L573 123 Q579 117 590 117 L637 116 L551 289 L452 289 Q429 287 440 269 Z
+    M614 247 L683 124 L932 124 L939 291 L614 289 Z
+    M989 124 L1169 126 Q1187 126 1201 139 L1335 253 Q1319 253 1319 265 L1319 297 L1005 293 Z"/>
+</svg>

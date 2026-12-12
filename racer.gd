@@ -24,6 +24,8 @@ var engine_id := Engines.STOCK:
 		engine = Engines.specs(value)
 var engine_load := 0.0
 var limiting := false
+var cut_streak := 0.0
+var longest_cut := 0.0
 var gas_open := false
 var gear := 1
 var rpm: float = engine.idle
@@ -191,6 +193,9 @@ func _step(dt: float, elapsed: float, distance: float, gas: bool) -> void:
 		meters = distance
 	else:
 		meters += travel
+	# Only powered limiter contact while racing, clipped to the finish crossing.
+	cut_streak = cut_streak + dt * fraction if limiting else 0.0
+	longest_cut = maxf(longest_cut, cut_streak)
 	speed = lerpf(speed, next_speed, fraction)
 	var old_slip := slip_speed
 	slip_speed = lerpf(old_slip, next_slip, fraction)

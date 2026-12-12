@@ -31,7 +31,7 @@ func load_model(car: String) -> void:
 	var dir := "res://assets/cars/" + car + "/"
 	var body := "body.png" if classic else "cabin.png"
 	var panels := "mask.png" if classic else "cabin_mask.png"
-	$Body/Glass.texture = load(dir+"glass.png")
+	$Body/Glass.texture = load(dir+"glazing.svg")
 	$Body/Reflections.texture = load(dir+"shine.png")
 	$RearWheel.position.x = 499 if classic else 465
 	$FrontWheel.position.x = 1671 if classic else 1659

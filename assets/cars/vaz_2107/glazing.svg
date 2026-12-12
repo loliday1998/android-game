@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="690" viewBox="0 0 2048 690">
+  <!-- Separate the fixed quarter light from the sliding rear window. -->
+  <path fill="#030810" d="M576 284 Q615 188 658 125 Q670 111 686 108 L685 284 Z
+    M705 105 Q813 102 960 102 Q977 102 977 118 L975 285 L705 284 Z
+    M1018 117 Q1018 102 1031 102 L1220 104 Q1249 104 1262 124 L1344 242 Q1329 242 1329 257 L1329 288 L1021 286 Z"/>
+</svg>

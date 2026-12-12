@@ -36,7 +36,7 @@ const NAMES := ["¼ мили", "½ мили", "1 миля"]
 const GAS := View.GAS
 const UP := View.UP
 const DOWN := View.DOWN
-enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS, STORY, VINYL, PARKING }
+enum Screen { GARAGE_VIEW, SELECT, RACE, RESULT, TUNING, PAINT, SUSPENSION, SETTINGS, EXTERIOR, TECH, CITY, DEALER, RIMS, TINT, LOG, CAL, HUB, PRESETS, STORY, VINYL, PARKING, MISSIONS }
 var parking := preload("res://parking.gd").new()
 var ai := {}
 const Story = preload("res://story.gd")
@@ -121,8 +121,7 @@ func start() -> void:
 	bot = Racer.new()
 	var duel := story.mode==Story.Mode.KIRILL
 	if story.mode!=Story.Mode.FREE: player.motor.coolant = story.start_temp
-	parking.reward = 0
-	parking.settled = false
+	parking.begin(self)
 	if story.mode!=Story.Mode.SOLO:
 		var opponent := Fleet.stock(Fleet.SEVEN) if duel else parking.config(selected)
 		if duel: opponent.set_value(Fleet.SEVEN,"paint",2)
@@ -457,6 +456,8 @@ func show_screen(next: Screen) -> void:
 			button("К соперникам", Rect2(625, 502, 290, 82), show_screen.bind(Screen.PARKING), true, 26)
 		Screen.PARKING:
 			parking.controls(self)
+		Screen.MISSIONS:
+			parking.Missions.controls(self)
 		Screen.RACE:
 			button("В гараж", Rect2(32, 18, 168, 55), garage, false, 23)
 		Screen.RESULT:
@@ -565,6 +566,9 @@ func caption(value: String, x: float, y: float, size: int, color := Color.WHITE)
 
 
 func _draw() -> void:
+	if screen==Screen.MISSIONS:
+		parking.Missions.draw(self)
+		return
 	if screen==Screen.PARKING:
 		parking.draw(self)
 		return
@@ -632,10 +636,18 @@ func results() -> void:
 	caption("%.3f с" % player.finish,415,270,42)
 	caption("%.3f с" % bot.finish,865,270,42)
 	caption("Реакция  %.3f с     •     18,3 м  %.3f с     •     %.1f км/ч" % [player.reaction,player.split,player.speed*3.6],640,323,24)
-	caption("Личный рекорд   %.3f с" % best(),640,369,25,ICE)
+	var task: Dictionary = parking.Missions.TASKS.get(parking.mission,{})
+	if task.has("max_cut"):
+		caption("Личный рекорд   %.3f с     •     На отсечке   %.3f с  /  %.2f с" % [best(),player.longest_cut,task.max_cut],640,369,24,ICE)
+	else:
+		caption("Личный рекорд   %.3f с" % best(),640,369,25,ICE)
 	draw_style_box(panel(Color("18283b")),Rect2(170,399,940,83))
 	if save_failed:
 		caption("Не удалось сохранить результат и выплату",640,451,25,Color.CORAL)
 	else:
-		caption("Награда   +%d ₽" % parking.reward,408,453,31,GOLD)
+		if parking.bonus > 0:
+			caption("За заезд   +%d ₽" % parking.reward,420,432,23)
+			caption("Премия за задание   +%d ₽" % parking.bonus,420,466,24,GOLD)
+		else:
+			caption("Награда   +%d ₽" % parking.reward,408,453,31,GOLD)
 		caption("Баланс   %d ₽" % Tyres.balance(records),870,453,29)

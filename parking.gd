@@ -4,10 +4,20 @@ const Opp = preload("res://cars/opponents.gd")
 const BG = preload("res://assets/garage/parking.png")
 const Fleet = Opp.Fleet
 const Wallet = Opp.Parts.Tyres
+const Missions = preload("res://missions.gd")
 
 var rank := 0
 var reward := 0
 var settled := false
+var mission := ""
+var bonus := 0
+
+
+func begin(g) -> void:
+	settled = false
+	reward = 0
+	bonus = 0
+	mission = Missions.eligible(g)
 
 
 func driver(index: int) -> Dictionary:
@@ -24,6 +34,7 @@ func cycle(g, step: int) -> void:
 
 
 func controls(g) -> void:
+	g.control("Задания",Rect2(995,89,250,65),"choice",g.show_screen.bind(g.Screen.MISSIONS),not Missions.active(g.records).is_empty())
 	g.control("Назад",Rect2(12,6,95,60),"back",g.show_screen.bind(g.Screen.SELECT))
 	for step in [-1,1]:
 		g.control("‹" if step<0 else "›",Rect2(24 if step<0 else 1162,277,94,105),"arrow",cycle.bind(g,step))
@@ -46,6 +57,11 @@ func draw(g) -> void:
 	g.draw_rect(Rect2(0,0,1280,72),Color("0a101bf2"))
 	g.Garage.title(g,"Парковка",235,50,34)
 	g.caption(g.label_for(g.selected),640,47,26,g.GOLD)
+	var active := Missions.active(g.records)
+	if active:
+		var task: Dictionary = Missions.TASKS[active]
+		var need := Missions.requirement(task,Opp.Parts.snapshot(g.records),g.selected,g.NAMES)
+		g.caption(task.title if need.is_empty() else "Нужно   "+need,264,119,21,g.GOLD)
 	g.caption("Баланс   %d ₽" % Wallet.balance(g.records),1100,46,24)
 	g.draw_line(Vector2(0,72),Vector2(1280,72),Color("be873a"),2)
 	for i in Opp.DRIVERS.size():
@@ -72,8 +88,13 @@ func settle(g) -> void:
 	var won: bool = g.bot.finish<0 or g.player.finish<g.bot.finish
 	reward = Opp.WIN[g.selected][rank] if won else Opp.FINISH[g.selected]
 	var balance := Wallet.balance(g.records)
-	Wallet.credit(g.records,reward)
+	bonus = Missions.complete(g.records,mission,won,g.player.longest_cut)
+	Wallet.credit(g.records,reward+bonus)
 	g.save_failed = g.records.save(g.save_path)!=OK
 	if g.save_failed:
+		if bonus > 0:
+			g.records.erase_section_key("missions",mission)
+			g.records.set_value("missions","active",mission)
+			bonus = 0
 		g.records.set_value("wallet","rubles",balance)
 		reward = 0
