@@ -8,6 +8,7 @@ var model := ""
 var classic := false
 var rim := 0
 var darkness := 0
+const BRAKE = preload("res://cars/brake.gdshader")
 const PAINT = preload("res://cars/paint.gdshader")
 const FINISHES := [Color("5782ba"), Color("bb1421"), Color("eeeeed"), Color("393c42"), Color("acb0b9"), Color("176349")]
 @onready var mounts := {"front": $FrontBumper, "rear": $RearBumper, "skirt": $SideSkirt,
@@ -35,7 +36,25 @@ func load_model(car: String) -> void:
 	$Body/Reflections.texture = load(dir+"shine.png")
 	$RearWheel.position.x = 499 if classic else 465
 	$FrontWheel.position.x = 1671 if classic else 1659
+	# Split the original texture at draw time. The same cut line is used
+	# by the body and the two independent, non-rotating hub sprites.
+	var centers := Vector4(479,589,1679,584) if classic else Vector4(466,586,1660,585)
+	for brake in [$RearBrake,$FrontBrake]:
+		var front: bool = brake == $FrontBrake
+		var center := Vector2(centers.z,centers.w) if front else Vector2(centers.x,centers.y)
+		brake.texture = load(dir+body)
+		brake.region_rect = Rect2(center-Vector2(80,80),Vector2(160,160))
+		brake.position = $FrontWheel.position if front else $RearWheel.position
+		var mask := ShaderMaterial.new()
+		mask.shader = BRAKE
+		mask.set_shader_parameter("center",center)
+		mask.set_shader_parameter("front",front)
+		mask.set_shader_parameter("classic",classic)
+		brake.material = mask
+	queue_redraw()
 	for sprite in [$Body,$Fenders]:
+		sprite.material.set_shader_parameter("brake_centers",centers)
+		sprite.material.set_shader_parameter("classic",classic)
 		sprite.texture = load(dir+body)
 		sprite.material.set_shader_parameter("panels",load(dir+panels))
 		sprite.material.set_shader_parameter("hubs",Vector2($RearWheel.position.x,$FrontWheel.position.x))
@@ -61,16 +80,20 @@ func configure(config: ConfigFile) -> void:
 		sprite.visible = part.png != ""
 		sprite.texture = load(part.png) if sprite.visible else null
 		sprite.material = null
+		if slot=="front": sprite.z_index = 3 if part.get("over_flare",false) else 1
 		sprite.flip_h = part.get("flip",false)
 		sprite.region_enabled = part.has("crop")
 		sprite.region_rect = part.get("crop",Rect2())
-		if part.has("mask"):
+		if part.has("mask") or part.has("sheet_mask"):
 			var material_for_part := ShaderMaterial.new()
 			material_for_part.shader = PAINT
-			material_for_part.set_shader_parameter("panels", load(part.mask))
+			if part.has("sheet_mask"):
+				material_for_part.set_shader_parameter("sheet_mask",part.sheet_mask)
+			else:
+				material_for_part.set_shader_parameter("panels", load(part.mask))
 			material_for_part.set_shader_parameter("paint", paint)
 			material_for_part.set_shader_parameter("base", Color("8494aa") if classic and paint==0 else FINISHES[paint])
-			material_for_part.set_shader_parameter("reference", 0.41 if classic else {"front": 0.27, "rear": 0.37, "skirt": 0.4}[slot])
+			material_for_part.set_shader_parameter("reference", part.get("mid",0.41))
 			sprite.material = material_for_part
 	for slot in heights:
 		var mm := int(config.get_value(car, slot + "_mm", 0))
@@ -96,6 +119,9 @@ func roll(meters: float, spin_meters := 0.0) -> void:
 
 
 func _draw() -> void:
+	# Inner wheel well behind the cut-outs, including at full suspension travel.
+	for wheel in [$RearWheel,$FrontWheel]:
+		draw_circle(wheel.position,98,Color("101013"))
 	# Feather the shadow across the ground, independently of body roll.
 	for i in range(12):
 		draw_set_transform(Vector2(1024, 717), 0, Vector2(1020-i*22, 42-i*2.5))
@@ -144,11 +170,6 @@ func set_vinyl(layers: Array) -> void:
 	for slot in mounts:
 		var sprite: Sprite2D = mounts[slot]
 		var part: Dictionary = equipped[slot]
-		if part.has("crop") and not sprite.material and not layers.is_empty():
-			var mat := ShaderMaterial.new()
-			mat.shader = PAINT
-			mat.set_shader_parameter("kit",true)
-			sprite.material = mat
 		if sprite.material:
 			bind_vinyl(sprite,part,layers.is_empty())
 

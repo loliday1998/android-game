@@ -21,6 +21,12 @@ centered = false
 z_index = 1
 centered = false
 
+[node name="RearBrake" type="Sprite2D" parent="."]
+region_enabled = true
+
+[node name="FrontBrake" type="Sprite2D" parent="."]
+region_enabled = true
+
 [node name="RearWheel" type="Sprite2D" parent="."]
 position = Vector2(465, 586)
 texture = ExtResource("3")
